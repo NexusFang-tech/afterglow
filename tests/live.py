@@ -12,12 +12,15 @@ async def main():
         async def tl(r):
             u=r.request.url
             if u.endswith('/planet'): return await r.fulfill(json={'tiles':['https://tiles.openfreemap.org/planet/x/{z}/{x}/{y}.pbf']},headers=H)
-            m=re.search(r'/14/(\d+)/(\d+)\.pbf',u); f=f'{D}/{m[1]}-{m[2]}.pbf'
+            m=re.search(r'/14/(\d+)/(\d+)\.pbf',u); m=[0,int(m[1]),int(m[2])]
+            if 4500<m[1]<4650: xs=sorted({int(q.split('-')[0]) for q in os.listdir(D)}); ys=sorted({int(q.split('-')[1][:-4]) for q in os.listdir(D)}); m=[0,xs[len(xs)//2]+m[1]-4613,ys[len(ys)//2]+m[2]-6446]
+            f=f'{D}/{m[1]}-{m[2]}.pbf'
             await (r.fulfill(body=open(f,'rb').read(),headers=H) if os.path.exists(f) else r.fulfill(status=404,headers=H))
         await pg.route('**/api.open-meteo.com/**',om); await pg.route('**/nominatim.openstreetmap.org/**',nm); await pg.route('**/tiles.openfreemap.org/**',tl)
         await pg.goto('http://127.0.0.1:8801/index.html#still'); await pg.wait_for_function("document.body.classList.contains('live')",timeout=60000)
         await pg.add_style_tag(content='*{transition:none!important}')
-        await pg.click('#quiet'); await pg.click('#where'); await pg.screenshot(path='/tmp/shots/places.jpg',type='jpeg',quality=85)
+        await pg.wait_for_function("!window.__afterglow.state().place.simplified",timeout=60000); print('downtown went live:',await pg.evaluate("(()=>{const s=window.__afterglow.state(); return [s.place.label,s.place.kind,s.built.buildings.length,s.built.marks.length]})()"))
+        await pg.click('#quiet'); await pg.click('#where'); await pg.click('#near button:nth-child(3)'); await pg.wait_for_function("!document.querySelector('#find').open",timeout=60000); print('picked:',await pg.inner_text('#place')); await pg.click('#where'); await pg.screenshot(path='/tmp/shots/places.jpg',type='jpeg',quality=85)
         await pg.fill('#q','nowhere'); await pg.click('#build'); await pg.wait_for_function("document.querySelector('#msg').textContent.includes('find that')"); print('bad search:',await pg.inner_text('#msg'))
         await pg.fill('#q','Zürich'); await pg.click('#build'); await pg.wait_for_function("!document.querySelector('#find').open",timeout=60000)
         for mode in ('street','above','skyline'):
