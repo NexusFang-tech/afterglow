@@ -146,6 +146,7 @@ function groundMap(city, half) {
   const x = c.getContext('2d'), k = N / (half * 2), [fx, fz] = city.focus;
   const P = p => [(p[0] - fx + half) * k, (p[1] - fz + half) * k];
   x.fillStyle = '#000'; x.fillRect(0, 0, N, N);
+  if (city.simplified) { x.fillStyle = 'rgb(0,0,235)'; x.fillRect(0, 0, N, N); x.strokeStyle = x.fillStyle = '#000'; x.lineJoin = 'round'; x.lineWidth = 16 * k; for (const b of city.buildings) if (!b.house) { x.beginPath(); b.p.forEach((v, i) => { const q = P(v); i ? x.lineTo(...q) : x.moveTo(...q); }); x.closePath(); x.stroke(); x.fill(); } }
   if (city.kind && city.kind !== 'city') {
     x.fillStyle = 'rgb(0,0,235)'; x.fillRect(0, 0, N, N); x.lineJoin = 'round'; // grass, with paving around shops and offices, and driveways
     const shape = p => { x.beginPath(); p.forEach((v, i) => { const q = P(v); i ? x.lineTo(...q) : x.moveTo(...q); }); x.closePath(); };
