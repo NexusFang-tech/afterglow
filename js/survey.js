@@ -60,9 +60,11 @@ const walkAlong = (pts, step, fn) => { let d = 0; for (let i = 1; i < pts.length
 
 export function mend(roads, S) {
   rings(roads);
+  // Slip lanes and the short legs into a roundabout are one lane wide.
+  const loop = roads.filter(r => r.ring), feeds = p => loop.some(r => Math.abs(Math.hypot(p[0] - r.ring.c[0], p[1] - r.ring.c[1]) - r.ring.R) < 4); for (const r of roads) if (r.one && !r.ring && ((r.len < 130 && (feeds(r.pts[0]) || feeds(r.pts[r.pts.length - 1]))) || r.len < 45)) { r.w = Math.min(r.w, 6.6); r.slip = 1; }
   // 1. Divided roads: two one-way lines side by side share a median.
   const G = new Grid(); for (const r of roads) if (r.one) for (let i = 1; i < r.pts.length; i++) { const q = box([r.pts[i - 1], r.pts[i]]); G.put([q[0] - 34, q[1] - 34, q[2] + 34, q[3] + 34], { a: r.pts[i - 1], b: r.pts[i], r }); }
-  for (const r of roads) { if (!r.one || r.ring) continue; let L = 0, R = 0, n = 0; walkAlong(r.pts, 12, (x, z, d, i, k, ux, uz) => { n++; let best = 34, sg = 0; for (const s of G.at(x, z)) { if (s.r === r || s.r.lvl !== r.lvl) continue; const l = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]) || 1, dot = ((s.b[0] - s.a[0]) * ux + (s.b[1] - s.a[1]) * uz) / l; if (dot > -0.8) continue; const q = toSeg(x, z, s.a, s.b); if (q < best && q > 2) { best = q; sg = (s.a[0] - x) * -uz + (s.a[1] - z) * ux > 0 ? 1 : -1; r.apart = Math.min(r.apart || 99, q); } } if (sg > 0) R++; else if (sg < 0) L++; }); if (Math.max(L, R) > n * 0.5) r.median = R > L ? 1 : -1; }
+  for (const r of roads) { if (!r.one || r.ring || r.slip) continue; let L = 0, R = 0, n = 0; walkAlong(r.pts, 12, (x, z, d, i, k, ux, uz) => { n++; let best = 34, sg = 0; for (const s of G.at(x, z)) { if (s.r === r || s.r.lvl !== r.lvl) continue; const l = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]) || 1, dot = ((s.b[0] - s.a[0]) * ux + (s.b[1] - s.a[1]) * uz) / l; if (dot > -0.8) continue; const q = toSeg(x, z, s.a, s.b); if (q < best && q > 2) { best = q; sg = (s.a[0] - x) * -uz + (s.a[1] - z) * ux > 0 ? 1 : -1; r.apart = Math.min(r.apart || 99, q); } } if (sg > 0) R++; else if (sg < 0) L++; }); if (Math.max(L, R) > n * 0.5) r.median = R > L ? 1 : -1; }
   for (const r of roads) if (r.ring) continue; else if (r.median) r.w = Math.max(5.5, Math.min(NARROW[r.w] || r.w, (r.apart || 99) - 1)); else if (r.one && r.quiet) r.w = Math.min(r.w, 9);
   // 2. Roads through buildings: lift the building if it's a deck or a bridge
   //    over a real street, otherwise end the road at the wall.
