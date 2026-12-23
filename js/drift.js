@@ -7,7 +7,7 @@ const ROAM = { city: 260, suburb: 380, airport: 620 };
 export class Drift {
   constructor(city, camera) {
     this.cam = camera; this.focus = city.focus; this.mode = 'street'; this.yaw = this.pitch = 0; this.hold = false; this.t = 0; this.roam = ROAM[city.kind] || ROAM.city; this.air = city.kind === 'airport';
-    const ways = this.air && city.runways.length ? city.runways.filter(r => r.w < 40) : city.roads.filter(r => r.w < 21 && !r.lvl);
+    const ways = this.air && city.runways.length ? city.runways.filter(r => r.w < 40) : city.roads.filter(r => r.w < 21 && r.w > 8 && !r.lvl);
     this.graph(ways.length ? ways : city.roads); this.pos = new THREE.Vector3(); this.look = new THREE.Vector3(); this.first = true; this.extend();
     this.top = Math.max(30, ...city.buildings.map(b => b.h), ...(city.marks || []).map(l => l.top));
   }

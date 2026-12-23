@@ -8,7 +8,7 @@ const get = async (url, ms = 9000, as = 'json') => {
 };
 const LEFT = new Set('gb ie jp au nz in za ke tz ug zm zw bw na mz mw ls sz th my sg id hk mo lk bd np pk bt cy mt jm tt bb bs gy sr fj pg'.split(' '));
 
-export const bundled = async () => (await fetch(new URL('../data/raleigh.json', import.meta.url))).json();
+export const bundled = async () => (await fetch(new URL('../data/raleigh.json', import.meta.url), { cache: 'no-cache' })).json();
 
 export async function findPlace(text) {
   let hit; const where = a => a.city || a.town || a.village || a.suburb || a.county;
