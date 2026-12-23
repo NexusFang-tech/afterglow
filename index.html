@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Afterglow</title>
+<meta name="claude:search" content="Afterglow drifts through downtown Raleigh as a rainy neon city at night, with a generated soundtrack that follows the weather, the hour, traffic and planes overhead. People watch, listen, drag to look around, change the weather and switch between street, rooftop and skyline views. It looks like a wet cyberpunk film scene. Also known as an ambient city, a 3D night drive or a generative music visualizer.">
+<meta name="description" content="Your city as a rainy neon night, with a soundtrack made from what it's doing right now.">
+<meta name="theme-color" content="#071219">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<canvas id="view" aria-label="A slow drift through a neon city at night. Drag to look around."></canvas>
+
+<div id="now"><span id="time"></span><div><span id="place"></span>. <span id="sky"></span></div><div id="street"></div></div>
+
+<dl id="mix" hidden>
+  <dt>Traffic</dt><dd><i id="m-traffic"></i></dd>
+  <dt>Weather</dt><dd><i id="m-rain"></i></dd>
+  <dt>Windows</dt><dd><i id="m-windows"></i></dd>
+  <dt>Planes</dt><dd><i id="m-planes"></i></dd>
+</dl>
+
+<section id="intro">
+  <h1>Afterglow</h1>
+  <p>Downtown Raleigh after dark, drifting past in the rain. The music is made live from the weather, the hour, the traffic and the planes overhead.</p>
+  <div class="row"><button class="go" id="go">Start with sound</button><button id="quiet">Start muted</button></div>
+  <small>Best with headphones. On iPhone, turn silent mode off.</small>
+</section>
+
+<nav id="bar" aria-label="Scene controls" inert>
+  <div class="set" role="group" aria-label="View"><button data-mode="street" aria-pressed="true">Street</button><button data-mode="above" aria-pressed="false">Above</button><button data-mode="skyline" aria-pressed="false">Skyline</button></div>
+  <div class="set" role="group" aria-label="Weather"><button data-mood="live">Live</button><button data-mood="clear">Clear</button><button data-mood="rain">Rain</button><button data-mood="storm">Storm</button><button data-mood="fog">Fog</button><button data-mood="snow">Snow</button></div>
+  <div class="set last"><button id="where">City</button><button id="mute" aria-pressed="false">Sound off</button></div>
+</nav>
+
+<dialog id="find" aria-labelledby="fh">
+  <h2 id="fh">Pick a city</h2>
+  <div class="needs-live">
+    <p>Type an address or a neighborhood anywhere. Dense downtowns look best.</p>
+    <form id="form"><label for="q">Address or place</label><input id="q" name="q" autocomplete="off" placeholder="Shibuya, Tokyo"><div class="row"><button class="go" id="build">Build it</button></div></form>
+    <p id="msg" role="status"></p>
+    <small>Map data © OpenStreetMap contributors. Weather by Open-Meteo.</small>
+  </div>
+  <p class="no-live">This preview only has downtown Raleigh, with real streets and landmark towers and simplified blocks. Other cities and live weather need the hosted version, because this page can't reach outside map services.</p>
+  <div class="row" style="margin-top:12px"><button id="shut" style="border:1px solid #ffffff59">Back to the city</button></div>
+</dialog>
+
+<div id="fail">Afterglow needs 3D graphics (WebGL 2), and this browser has them turned off.</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
