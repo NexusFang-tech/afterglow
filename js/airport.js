@@ -8,6 +8,8 @@ const area = p => p.reduce((a, q, i) => { const r = p[(i + 1) % p.length]; retur
 const seg = (p, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(a[0] + dx * t - p[0], a[1] + dz * t - p[1]); };
 const line = (p, r) => { let d = 1e9; for (let i = 1; i < r.pts.length; i++) d = Math.min(d, seg(p, r.pts[i - 1], r.pts[i])); return d; };
 
+const holds = (q, p) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > q[1]) !== (p[j][1] > q[1]) && q[0] < (p[j][0] - p[i][0]) * (q[1] - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c; };
+
 export function longestRunway(city) { let best = null; for (const r of (city.runways || []).filter(r => r.w > 40)) { const a = r.pts[0], b = r.pts[r.pts.length - 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); const d = line(city.focus, r); if (!best || L - d > best.v) best = { a, b, L, v: L - d }; } return best && best.L > 500 ? best : null; }
 
 export function airport(city, U, S, metal) {
@@ -16,7 +18,7 @@ export function airport(city, U, S, metal) {
   for (const b of halls) {
     const p = area(b.p) < 0 ? b.p.slice().reverse() : b.p;
     p.forEach((a, i) => { const c = p[(i + 1) % p.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]); if (L < 36) return; const u = [(c[0] - a[0]) / L, (c[1] - a[1]) / L], n = [u[1], -u[0]], N = Math.max(1, Math.floor(L / 43));
-      for (let k = 0; k < N; k++) { const t = (k + 0.5) * L / N, at = [a[0] + u[0] * t + n[0] * 31, a[1] + u[1] * t + n[1] * 31]; if (spots.length > 38 || taxi.every(r => line(at, r) > 130) || taxi.some(r => r.w > 40 && line(at, r) < 70) || city.roads.some(r => line(at, r) < 24) || solid(at, 24) || spots.some(s => Math.hypot(s.at[0] - at[0], s.at[1] - at[1]) < 41)) continue; if (hash(at[0] + at[1]) < 0.16) continue; spots.push({ at, n, wall: [a[0] + u[0] * t, a[1] + u[1] * t], u }); } });
+      for (let k = 0; k < N; k++) { const t = (k + 0.5) * L / N, at = [a[0] + u[0] * t + n[0] * 31, a[1] + u[1] * t + n[1] * 31]; if (spots.length > 38 || (city.aprons.length && !city.aprons.some(q => holds(at, q))) || taxi.every(r => line(at, r) > 130) || taxi.some(r => r.w > 40 && line(at, r) < 70) || city.roads.some(r => line(at, r) < 24) || solid(at, 24) || spots.some(s => Math.hypot(s.at[0] - at[0], s.at[1] - at[1]) < 41)) continue; if (hash(at[0] + at[1]) < 0.16) continue; spots.push({ at, n, wall: [a[0] + u[0] * t, a[1] + u[1] * t], u }); } });
   }
   const out = []; if (spots.length) { // the busiest stretch of gates
     const crowd = s => spots.filter(q => Math.hypot(q.at[0] - s.at[0], q.at[1] - s.at[1]) < 260).length - Math.hypot(s.at[0] - F[0], s.at[1] - F[1]) / 160, best = spots.slice().sort((a, b) => crowd(b) - crowd(a))[0]; out.gate = [best.at[0] + best.n[0] * 45, best.at[1] + best.n[1] * 45];

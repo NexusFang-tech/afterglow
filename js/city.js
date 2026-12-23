@@ -151,7 +151,7 @@ function groundMap(city, half) {
     const shape = p => { x.beginPath(); p.forEach((v, i) => { const q = P(v); i ? x.lineTo(...q) : x.moveTo(...q); }); x.closePath(); };
     for (const b of city.buildings) if (!b.house) { x.strokeStyle = x.fillStyle = 'rgb(205,0,0)'; shape(b.p); x.lineWidth = apron(b) * 2 * k; x.stroke(); x.fill(); } for (const b of city.buildings) if (!b.house) { x.strokeStyle = x.fillStyle = '#000'; shape(b.p); x.lineWidth = 7 * k; x.stroke(); }
     x.strokeStyle = 'rgb(120,0,0)'; x.lineCap = 'butt'; for (const d of city.drives || []) { x.beginPath(); x.moveTo(...P(d[0])); x.lineTo(...P(d[1])); x.lineWidth = 3.4 * k; x.stroke(); }
-    x.fillStyle = 'rgb(225,0,0)'; for (const a of city.aprons || []) { shape(a); x.fill(); }
+    x.fillStyle = 'rgb(225,0,0)'; x.strokeStyle = x.fillStyle; x.lineWidth = 56 * k; for (const a of city.aprons || []) { shape(a); x.stroke(); x.fill(); }
   }
   x.globalCompositeOperation = 'lighter';
   x.fillStyle = 'rgb(0,0,255)';

@@ -25,6 +25,8 @@ Open http://localhost:8080. When the page can reach the internet it loads live w
 
 - Landmarks: 3,115 real models worldwide from the CC0 [Landmarks](https://github.com/alexwohlbruck/landmarks) collection, fetched when you visit. 27 of downtown Raleigh ship with the page
 - Live places: real streets, footprints, heights where mapped, venue names, parks and water. Unmeasured heights are guessed
+- Suburbs load a wider area with mapped woods, yards, driveways and parking. Individual trees, driveways, parked cars and eave lights are filled in
+- Airports get their real runways, taxiways, aprons and terminals. Parked planes, landings and take-offs are simulated
 - Traffic lights and stop signs are placed by street size, not surveyed
 - Bundled Raleigh: real street plan, landmarks and venue names; the ordinary buildings are filled in
 - Red Hat Amphitheater: a stand-in at 205 W. Lenoir St until someone models the new one
@@ -36,6 +38,7 @@ Open http://localhost:8080. When the page can reach the internet it loads live w
 - `js/landmarks.js` loads and relights the landmark models
 - `js/city.js` buildings, signs, hologram
 - `js/paving.js` sidewalks, curbs, lane lines, crosswalks
+- `js/nature.js` woods, yards and the far edge. `js/airport.js` gates, bridges and signs
 - `js/street.js` lamps, lights, stop signs, people, trees, cars
 - `js/air.js` planes and helicopters. `js/amp.js` the amphitheater and light beams
 - `js/sky.js`, `js/post.js` weather, wet ground, bloom and tone. `js/drift.js` the camera
@@ -43,6 +46,10 @@ Open http://localhost:8080. When the page can reach the internet it loads live w
 - `js/config.js` addresses of the two optional live feeds
 - `worker/air.js` Cloudflare Worker for live aircraft
 - `tools/` rebuild the bundled map and the landmark files
+
+## Updating the site
+
+Run `node tools/stamp.mjs` before every push so browsers load the new files as one set. `tools/check.html?at=lat,lon` draws a flat map of any place, builds it, and shows ten minutes of driving.
 
 ## Tests
 
