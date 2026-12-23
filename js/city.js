@@ -5,6 +5,7 @@ import { amphitheater } from './amp.js';
 import { HUES, hash, dots } from './kit.js';
 import { node, junctions } from './net.js';
 import { furniture, people, parked, trees, Traffic } from './street.js';
+import { paving } from './paving.js';
 import { landmarkMesh, inside } from './landmarks.js';
 
 const area = p => p.reduce((a, q, i) => { const r = p[(i + 1) % p.length]; return a + q[0] * r[1] - r[0] * q[1]; }, 0) / 2;
@@ -151,7 +152,6 @@ function groundMap(city, half) {
   x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = '#000'; for (const r of city.roads) { path(r); x.lineWidth = (r.w + (r.quiet ? 5 : 9)) * k; x.stroke(); } x.strokeStyle = 'rgb(255,0,0)';
   for (const r of city.roads) { path(r); x.lineWidth = r.w * k; x.stroke(); }
   x.globalCompositeOperation = 'lighter'; x.strokeStyle = 'rgb(0,200,0)'; x.lineCap = 'butt';
-  for (const r of city.roads) { if (r.w < 9) continue; path(r); x.lineWidth = Math.max(1, 0.35 * k); x.setLineDash([3 * k, 5 * k]); x.stroke(); }
   x.strokeStyle = 'rgb(255,0,0)'; x.setLineDash([]); for (const r of city.runways || []) { path(r); x.lineWidth = r.w * k; x.stroke(); }
   x.strokeStyle = 'rgb(0,220,0)'; for (const r of city.runways || []) { if (r.w < 30) continue; path(r); x.lineWidth = 1.2 * k; x.setLineDash([30 * k, 20 * k]); x.stroke(); }
   const t = new THREE.CanvasTexture(c); t.flipY = false; t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter;
@@ -179,7 +179,7 @@ class Signs {
   constructor() { this.t = new Atlas(); this.p = []; this.uv = []; this.c = []; this.ph = []; this.i = []; }
   quad(q, w, turn, color, ph) { const o = this.p.length / 3; q.forEach(v => this.p.push(...v)); const c = [[w.u0, w.v0], [w.u1, w.v0], [w.u1, w.v1], [w.u0, w.v1]]; for (let k = 0; k < 4; k++) { this.uv.push(...c[(k + turn) % 4]); this.c.push(...color); this.ph.push(ph); } this.i.push(o, o + 1, o + 2, o, o + 2, o + 3); }
   // A pool of light on the pavement, and a plain glowing tube.
-  pool(x, z, r, c) { const s = 2048; this.quad([[x - r, 0.07, z + r], [x + r, 0.07, z + r], [x + r, 0.07, z - r], [x - r, 0.07, z - r]], { u0: 0, u1: 128 / s, v0: 1 - 128 / s, v1: 1 }, 0, c, 0); }
+  pool(x, z, r, c) { const s = 2048; this.quad([[x - r, 0.19, z + r], [x + r, 0.19, z + r], [x + r, 0.19, z - r], [x - r, 0.19, z - r]], { u0: 0, u1: 128 / s, v0: 1 - 128 / s, v1: 1 }, 0, c, 0); }
   tube(a, b, h, c) { const s = 2048; this.quad([a, b, [b[0], b[1] + h, b[2]], [a[0], a[1] + h, a[2]]], { u0: 150 / s, u1: 240 / s, v0: 1 - 110 / s, v1: 1 - 20 / s }, 0, c, 0); }
   // A flat sign facing `face`, reading the right way round from the front.
   add({ text, x, y, z, face, h, max = 99, color, glow = 1, plain = false, wrap = false, both = false, ph = 0.2 }) {
@@ -278,11 +278,11 @@ export function buildCity(src, U, landmarks = []) {
   const roads = node(src.roads.filter(r => r.pts.some(near))), city = { ...src, buildings, roads }, net = junctions(roads);
   const wall = facades(city), venues = (src.venues || []).filter(v => near(v.at)).sort((a, b) => b.bar - a.bar).map((v, i) => { const w = wall(v.at); return w && { ...v, ...w, hue: HUES[Math.floor(hash(v.at[0] + v.at[1]) * 5)] }; }).filter(Boolean).slice(0, 90);
   const root = new THREE.Group(), S = new Signs(), { mesh, beacons } = buildingMesh(city, U); for (const l of marks) if (l.top > 60) beacons.push(l.x, l.top + 1.5, l.z);
-  putSigns(city, S, venues); const street = furniture(city, net, beacons, U, s => S.add(s), (...a) => S.pool(...a), venues), crowd = people(city, venues, U), wood = trees(city, p => covered(p) || buildings.some(b => Math.abs(b.p[0][0] - p[0]) < 40 && Math.abs(b.p[0][1] - p[1]) < 40 && inside(p, area(b.p) < 0 ? b.p.slice().reverse() : b.p, 2)), U);
-  const traffic = new Traffic(city, net, U), holo = hologram(city, U); root.add(mesh, ...street, crowd, traffic.body, traffic.dots, holo); if (wood) root.add(wood); const still = parked(city, net, U); if (still) root.add(still);
+  putSigns(city, S, venues); const street = furniture(city, net, beacons, U, s => S.add(s), (...a) => S.pool(...a), venues), crowd = people(city, venues, U), onRoad = p => roads.some(r => r.pts.some((b, i) => { if (!i) return false; const a = r.pts[i - 1], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(a[0] + dx * t - p[0], a[1] + dz * t - p[1]) < r.w / 2 + (r.quiet ? 2.6 : 5.4); })), wood = trees(city, p => covered(p) || onRoad(p) || buildings.some(b => Math.abs(b.p[0][0] - p[0]) < 40 && Math.abs(b.p[0][1] - p[1]) < 40 && inside(p, area(b.p) < 0 ? b.p.slice().reverse() : b.p, 2)), U);
+  const flat = paving(city, net, U); root.add(...flat); const traffic = new Traffic(city, net, U), holo = hologram(city, U); root.add(mesh, ...street, crowd, ...traffic.body, traffic.dots, holo); if (wood) root.add(wood); const still = parked(city, net, U); if (still) root.add(...still);
   if (marks.length) root.add(landmarkMesh(marks, U)); if (src.amp) root.add(...amphitheater(src.amp, U, s => S.add(s)));
   if (src.runways?.length) root.add(runwayLights(src.runways, F, U)); root.add(S.mesh(U));
-  return { root, traffic, holo, crowd, venues, marks, roads, buildings, map: groundMap(city, reach), half: reach, dispose() { root.traverse(o => { o.geometry?.dispose(); o.material?.uniforms?.tSign?.value?.dispose(); o.material?.dispose?.(); }); this.map.dispose(); } };
+  return { root, flat, traffic, holo, crowd, venues, marks, roads, buildings, map: groundMap(city, reach), half: reach, dispose() { root.traverse(o => { o.geometry?.dispose(); o.material?.uniforms?.tSign?.value?.dispose(); o.material?.dispose?.(); }); this.map.dispose(); } };
 }
 
 function runwayLights(list, F, U) {

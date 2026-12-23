@@ -25,7 +25,7 @@ export function makeSky(U) {
       void main(){ vec3 d=normalize(vD); float y=max(d.y,0.); vec3 c=mix(uHorizon,uZenith,smoothstep(0.,.55,y));
         vec2 q=d.xz/(y+.14)*1.3; float n=fb(q+uTime*.006), k=smoothstep(.78-uCloud*.5,1.02-uCloud*.32,n+.18);
         c=mix(c,mix(uZenith*1.3,uHorizon*.9+uGlow*.1,fb(q*2.1-uTime*.004)),k*smoothstep(.02,.2,y)*.85);
-        float st=step(.9984,hs(floor(d.xz/(d.y+.35)*240.)))*(1.-k)*smoothstep(.5,.15,uCloud)*smoothstep(.12,.5,y); c+=vec3(.7,.8,1.)*st*.5;
+        vec2 sc=d.xz/(d.y+.35)*170., so=fract(sc)-.5; float sh=hs(floor(sc)), st=step(.9972,sh)*smoothstep(.24,.06,length(so))*(.35+.65*fract(sh*917.))*1.5*(1.-k)*smoothstep(.5,.15,uCloud)*smoothstep(.12,.5,y); c+=vec3(.7,.8,1.)*st*.5;
         vec3 mo=normalize(vec3(-.45,.42,.55)); float md=dot(d,mo); c+=vec3(1.,.86,.7)*(smoothstep(.9993,.9996,md)*.9+pow(max(md,0.),420.)*.16)*(1.-k)*(1.-uCloud*.8);
         c+=uFlash*(.25+k)*vec3(.62,.72,1.)*.8; gl_FragColor=vec4(c,1.); }`,
   }));

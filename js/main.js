@@ -32,7 +32,7 @@ const MOOD = {
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(62, 1, 0.4, 3000), mcam = new THREE.PerspectiveCamera();
 const sky = makeSky(U), ground = makeGround(U), rain = makeRain(U), snow = makeSnow(U), sky3 = new Air(U);
 scene.add(sky, ground, rain, snow, ...sky3.parts);
-const mirror = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }); ground.U.tMirror.value = mirror.texture;
+const mirror = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }); ground.U.tMirror.value = mirror.texture; U.tMirror = ground.U.tMirror; U.uMirror = ground.U.uMirror;
 const post = new Post(R);
 
 let place, built, drift, wave, ctx, weather = { live: false, mood: 'rain' }, pick = null, playing = false, scale = 1, fade = 0, canSearch = false;
@@ -100,14 +100,14 @@ function draw() {
   cam.getWorldDirection(dir); mcam.projectionMatrix.copy(cam.projectionMatrix); mcam.projectionMatrixInverse.copy(cam.projectionMatrixInverse);
   mcam.position.set(cam.position.x, -cam.position.y, cam.position.z); mcam.up.set(0, -1, 0); mcam.lookAt(cam.position.x + dir.x, -cam.position.y - dir.y, cam.position.z + dir.z); mcam.updateMatrixWorld(); mcam.matrixWorldInverse.copy(mcam.matrixWorld).invert();
   ground.U.uMirror.value.copy(bias).multiply(mcam.projectionMatrix).multiply(mcam.matrixWorldInverse);
-  const a = rain.visible, b = snow.visible; ground.visible = rain.visible = snow.visible = false; const px = U.uPx.value; U.uPx.value = px / 2;
-  R.setRenderTarget(mirror); R.render(scene, mcam); U.uPx.value = px; ground.visible = true; rain.visible = a; snow.visible = b;
+  const a = rain.visible, b = snow.visible; ground.visible = rain.visible = snow.visible = false; built.flat.forEach(m => { m.visible = false; }); const px = U.uPx.value; U.uPx.value = px / 2;
+  R.setRenderTarget(mirror); R.render(scene, mcam); U.uPx.value = px; ground.visible = true; built.flat.forEach(m => { m.visible = true; }); rain.visible = a; snow.visible = b;
   R.setRenderTarget(post.main); R.render(scene, cam); post.finish(U.uTime.value, fade);
 }
 
 let slow = 0, n = 0;
 function tick(dt) {
-  U.uTime.value += dt; fade = Math.min(1, fade + dt / 2.2); const h = air(dt); drift.update(calm ? dt * 0.35 : dt); built.traffic.update(dt, traffic(h)); sky3.update(dt, drift.pos);
+  U.uTime.value += dt; fade = Math.min(1, fade + dt / 2.2); const h = air(dt); drift.update(calm ? dt * 0.35 : dt); built.traffic.update(dt, traffic(h), drift.pos); sky3.update(dt, drift.pos);
   built.holo.rotation.y += dt * 0.12; built.holo.userData.ring.rotation.y -= dt * 0.3; draw();
   if (n % 240 === 0) crowds(h); else if (n % 30 === 0) { crowds(h); label(); } n++; if (playing) wave.near({ life, chop: sky3.chop(drift.pos) }); if (playing) meters(dt);
 }

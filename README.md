@@ -35,6 +35,7 @@ Open http://localhost:8080. When the page can reach the internet it loads live w
 - `js/net.js` where streets cross, and the traffic light timing
 - `js/landmarks.js` loads and relights the landmark models
 - `js/city.js` buildings, signs, hologram
+- `js/paving.js` sidewalks, curbs, lane lines, crosswalks
 - `js/street.js` lamps, lights, stop signs, people, trees, cars
 - `js/air.js` planes and helicopters. `js/amp.js` the amphitheater and light beams
 - `js/sky.js`, `js/post.js` weather, wet ground, bloom and tone. `js/drift.js` the camera

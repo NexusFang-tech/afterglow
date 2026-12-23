@@ -39,7 +39,7 @@ export function furniture(city, net, beacons, U, addSign, pool, venues) {
     const n = [-u[1] * s, u[0] * s], e = r.w / 2 + 1.3, x = p[0] + n[0] * e, z = p[1] + n[1] * e;
     M.box(x, 0.35, z, u, 0.16, 0.35, 0.16, DARK); M.box(x, 3.9, z, u, 0.075, 3.6, 0.075, DARK);
     M.box(x - n[0] * 1.1, 7.45, z - n[1] * 1.1, n, 1.15, 0.05, 0.05, DARK); M.box(x - n[0] * 2.2, 7.42, z - n[1] * 2.2, n, 0.42, 0.07, 0.17, DARK);
-    lampAt.push([x - n[0] * 2.2, 7.25, z - n[1] * 2.2]); if (lampAt.length < 420) pool(x - n[0] * 2, z - n[1] * 2, 7.5, hash(lampAt.length - 1) < 0.75 ? [0.2, 0.11, 0.045] : [0.09, 0.13, 0.16]);
+    lampAt.push([x - n[0] * 2.2, 7.25, z - n[1] * 2.2]); if (lampAt.length < 420) pool(x - n[0] * 2, z - n[1] * 2, 7.5, hash(lampAt.length - 1) < 0.75 ? [0.075, 0.043, 0.018] : [0.035, 0.05, 0.062]);
   }
   const poles = net.filter(j => dist(j.p, F) < 620).sort((a, b) => dist(a.p, F) - dist(b.p, F)).slice(0, 110);
   for (const j of poles) for (const a of j.arms) {
@@ -48,7 +48,7 @@ export function furniture(city, net, beacons, U, addSign, pool, venues) {
       const px = j.p[0] + f[0] * (other + 2.4) + r[0] * (half + 1.6), pz = j.p[1] + f[1] * (other + 2.4) + r[1] * (half + 1.6), reach = half + 0.6;
       M.box(px, 3.3, pz, r, 0.13, 3.3, 0.13, DARK); M.box(px - r[0] * reach / 2, 6.45, pz - r[1] * reach / 2, r, reach / 2, 0.07, 0.07, DARK);
       for (const at of [reach - 0.5, reach - half * 0.62]) {
-        const x = px - r[0] * at, z = pz - r[1] * at; M.box(x, 5.95, z, r, 0.21, 0.62, 0.13, [0.02, 0.02, 0.02, 0.3]); M.box(x + f[0] * 0.15, 5.95, z + f[1] * 0.15, r, 0.33, 0.74, 0.02, [0.02, 0.02, 0.022, 0.3]); M.box(x - f[0] * 0.14, 5.95, z - f[1] * 0.14, r, 0.3, 0.7, 0.005, [0.5, 0.34, 0.02, 0.22]); M.box(x - f[0] * 0.15, 5.95, z - f[1] * 0.15, r, 0.24, 0.64, 0.01, [0.01, 0.01, 0.01, 1]);
+        const x = px - r[0] * at, z = pz - r[1] * at; for (let s = 0; s < 3; s++) { const y = 6.36 - s * 0.41; M.box(x + f[0] * 0.06, y, z + f[1] * 0.06, r, 0.18, 0.19, 0.15, [0.3, 0.2, 0.02, 0.1]); M.box(x - f[0] * 0.27, y + 0.16, z - f[1] * 0.27, r, 0.16, 0.012, 0.13, [0.02, 0.02, 0.02, 0.3]); } M.box(x - f[0] * 0.14, 5.95, z - f[1] * 0.14, r, 0.27, 0.68, 0.005, [0.5, 0.34, 0.02, 0.22]); M.box(x - f[0] * 0.15, 5.95, z - f[1] * 0.15, r, 0.23, 0.64, 0.01, [0.01, 0.01, 0.01, 1]);
         for (let s = 0; s < 3; s++) sig.push([x - f[0] * 0.2, 6.36 - s * 0.41, z - f[1] * 0.2, j.off, a.g, s, -f[0], -f[1]]);
       }
       const cross = j.arms.find(q => q.g !== a.g && q.name); if (cross) addSign({ text: cross.name, x: px - r[0] * 1.9, y: 6.82, z: pz - r[1] * 1.9, face: [-f[0], -f[1]], h: 0.5, max: 3.4, color: [0.45, 1, 0.72], glow: 0.62, plain: true });
@@ -82,12 +82,12 @@ export function people(city, venues, U) {
   const A = [], B = [], C = [], T = [], who = [], F = city.focus, put = (x, z, dx, dz, len, v, hue) => { const s = hash(A.length + 3); A.push(x, z, dx, dz); B.push(len, v, hash(A.length * 1.7) * 60, s); C.push(...hue); T.push(s); };
   for (const v of venues) if (A.length < 1200 && dist(v.at, F) < 650) { const n = v.bar ? 11 + Math.floor(hash(v.at[0]) * 8) : 5 + Math.floor(hash(v.at[1]) * 4), t = [-v.n[1], v.n[0]]; for (let i = 0; i < n; i++) { who.push([T.length, v, (i + 0.5) / n]); const a = (hash(i * 3 + v.at[0]) - 0.5) * 13, o = 1 + hash(i * 5 + v.at[1]) * 2.6; put(v.p[0] + t[0] * a + v.n[0] * o, v.p[1] + t[1] * a + v.n[1] * o, 0, 0, 0, 0, v.hue); } }
   const w = []; walk(city.roads, 31, 6, (p, u, r) => { const d = dist(p, F); if (d < 480 && r.w < 21) w.push([p, u, r, d + hash(p[0] + p[1]) * 200]); });
-  w.sort((a, b) => a[3] - b[3]).slice(0, 230).forEach(([p, u, r], i) => { const s = i % 2 ? 1 : -1, o = (r.w / 2 + 2.1 + hash(i * 7) * 1.7) * s; put(p[0] - u[1] * o, p[1] + u[0] * o, u[0], u[1], 26, (hash(i * 9) < 0.5 ? -1 : 1) * (0.9 + hash(i * 4) * 0.7), HUES[i % 5]); });
+  w.sort((a, b) => a[3] - b[3]).slice(0, 230).forEach(([p, u, r], i) => { const s = i % 2 ? 1 : -1, o = (r.w / 2 + (r.quiet ? 0.6 : city.simplified ? 2 : 1.2) + hash(i * 7) * (r.quiet ? 0.8 : 1.6)) * s; put(p[0] - u[1] * o, p[1] + u[0] * o, u[0], u[1], 26, (hash(i * 9) < 0.5 ? -1 : 1) * (0.9 + hash(i * 4) * 0.7), HUES[i % 5]); });
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
   g.setAttribute('iA', new THREE.InstancedBufferAttribute(new Float32Array(A), 4)); g.setAttribute('iB', new THREE.InstancedBufferAttribute(new Float32Array(B), 4)); g.setAttribute('iC', new THREE.InstancedBufferAttribute(new Float32Array(C), 3)); g.instanceCount = A.length / 4; const iT = new THREE.InstancedBufferAttribute(new Float32Array(T), 1); g.setAttribute('iT', iT);
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: U, side: THREE.DoubleSide,
     vertexShader: `attribute vec4 iA,iB; attribute vec3 iC; attribute float iT; uniform float uTime,uCrowd; varying vec2 vQ; varying vec3 vWorld,vC; varying vec3 vS; void main(){ float s=iB.w, k=iB.y*uTime+iB.z, L=max(iB.x,.01), t=abs(mod(k,2.*L)-L); vec2 c=iA.xy+iA.zw*t*step(.1,iB.x); vec2 to=normalize(cameraPosition.xz-c), r=vec2(-to.y,to.x);
-      float on=step(iT,uCrowd); vQ=vec2(position.x*1.05,position.y*2.55); vC=iC; vS=vec3(s,abs(iB.y),iB.z); vec3 w=vec3(c.x+r.x*vQ.x,vQ.y*on,c.y+r.y*vQ.x); vWorld=w; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`,
+      float on=step(iT,uCrowd); vQ=vec2(position.x*1.05,position.y*2.55); vC=iC; vS=vec3(s,abs(iB.y),iB.z); vec3 w=vec3(c.x+r.x*vQ.x,.14+vQ.y*on,c.y+r.y*vQ.x); vWorld=w; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`,
     fragmentShader: `precision highp float; varying vec2 vQ; varying vec3 vWorld,vC; varying vec3 vS; uniform float uTime,uRain,uSnow; ${FOG}
       float cap(vec2 p,vec2 a,vec2 b,float r){ vec2 q=p-a,d=b-a; return length(q-d*clamp(dot(q,d)/dot(d,d),0.,1.))-r; }
       void main(){ vec2 p=vQ; float s=vS.x*37., go=step(.1,vS.y), w=sin(uTime*(5.+vS.y)+vS.z*7.)*go, h=.93+.14*fract(s); p/=h; p.x+=sin(uTime*.7+s)*.02*(1.-go); p.y-=abs(w)*.02;
@@ -106,8 +106,8 @@ export function people(city, venues, U) {
 // Parked cars on both sides, with gaps.
 export function parked(city, net, U) {
   const at = [], F = city.focus, M = new THREE.Matrix4(); let k = 0;
-  walk(city.roads, 6.4, 3, (p, u, r) => { for (const s of [-1, 1]) { k++; if (r.w < 10 || r.w > 17 || at.length > 520 || hash(k * 3) > (r.quiet ? 0.34 : 0.52) || dist(p, F) > 400 || net.some(j => Math.abs(j.p[0] - p[0]) < 17 && Math.abs(j.p[1] - p[1]) < 17)) continue; const o = (r.w / 2 - 0.85) * s, d = s * (city.left ? -1 : 1); at.push([p[0] - u[1] * o, p[1] + u[0] * o, u[0] * d, u[1] * d]); } });
-  if (!at.length) return null; const m = new THREE.InstancedMesh(carShape(), carSkin(U, false), at.length); at.forEach(([x, z, dx, dz], i) => { M.set(dx, 0, -dz, x, 0, 1, 0, 0.5, dz, 0, dx, z, 0, 0, 0, 1); m.setMatrixAt(i, M); }); m.frustumCulled = false; return m;
+  walk(city.roads, 6.9, 3, (p, u, r) => { for (const s of [-1, 1]) { k++; if (r.w < 10 || r.w > 17 || at.length > 400 || hash(k * 3) > (r.quiet ? 0.34 : 0.52) || dist(p, F) > 340 || net.some(j => Math.hypot(j.p[0] - p[0], j.p[1] - p[1]) < 21)) continue; const o = (r.w / 2 - 0.85) * s, d = s * (city.left ? -1 : 1); at.push([p[0] - u[1] * o, p[1] + u[0] * o, u[0] * d, u[1] * d]); } });
+  if (!at.length) return null; const f = fleet(at.map((_, i) => style(i + 900)), U, false); at.forEach(([x, z, dx, dz], i) => { M.set(dx, 0, -dz, x, 0, 1, 0, 0.5, dz, 0, dx, z, 0, 0, 0, 1); f.put(i, M); }); return f.mesh;
 }
 
 // Trees for the squares and quiet streets, with a few string lights left up.
@@ -125,19 +125,68 @@ export function trees(city, blocked, U) {
 }
 const within = (q, p) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > q[1]) !== (p[j][1] > q[1]) && q[0] < (p[j][0] - p[i][0]) * (q[1] - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c; };
 
-// A small sedan: shaped sides, a narrower cabin, four wheels. +x is forward.
-function carShape() {
-  const P = [], N = [], K = [], tri = (a, b, c, k) => { const u = b.map((v, i) => v - a[i]), w = c.map((v, i) => v - a[i]), n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(...n) || 1; for (const v of [a, b, c]) { P.push(...v); N.push(...n.map(q => q / l)); K.push(k); } };
-  const loft = (prof, z0, z1, k) => { for (let i = 0; i < prof.length; i++) { const [x, y, q] = prof[i], [X, Y, Q] = prof[(i + 1) % prof.length], w = q ? z1 : z0, W = Q ? z1 : z0; tri([x, y, -w], [x, y, w], [X, Y, W], k); tri([x, y, -w], [X, Y, W], [X, Y, -W], k); if (i > 1) { const [a, b, c] = prof[0], [d, e, f] = prof[i - 1], A = c ? z1 : z0, D = f ? z1 : z0; tri([a, b, A], [d, e, D], [x, y, w], k); tri([a, b, -A], [x, y, -w], [d, e, -D], k); } } };
-  loft([[-2.15, -0.22], [2.15, -0.22], [2.2, 0.08], [2.05, 0.3], [0.95, 0.42], [-1.55, 0.44], [-2.18, 0.36], [-2.2, 0.05]], 0.9, 0.9, 0); loft([[1.0, 0.42, 0], [0.25, 0.9, 1], [-1.0, 0.92, 1], [-1.75, 0.44, 0]], 0.86, 0.66, 1); loft([[0.22, 0.91, 1], [0.1, 0.95, 1], [-0.9, 0.96, 1], [-1.02, 0.92, 1]], 0.86, 0.66, 0);
-  for (const x of [-1.35, 1.35]) for (const z of [-0.8, 0.8]) for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, b = a + Math.PI / 4, o = z > 0 ? 0.13 : -0.13, p = [x + Math.cos(a) * 0.32, -0.16 + Math.sin(a) * 0.32], q = [x + Math.cos(b) * 0.32, -0.16 + Math.sin(b) * 0.32]; tri([x, -0.16, z + o], [...p, z + o], [...q, z + o], 2); tri([...p, z - o], [...q, z - o], [...q, z + o], 2); tri([...p, z - o], [...q, z + o], [...p, z + o], 2); }
+// Three solid cars: sedan, SUV and pickup. +x is forward, metres, and the
+// origin sits half a metre off the road. Each is a skin stretched over
+// cross-sections, so every panel exists and faces outwards.
+const BODIES = [
+  { // x, half width, sill, shoulder   |   x, base, roof, half width at base, at roof
+    skin: [[-2.3, 0.72, -0.12, 0.2], [-2.24, 0.84, -0.24, 0.36], [-2.0, 0.89, -0.29, 0.42], [-1.2, 0.91, -0.31, 0.42], [0, 0.91, -0.31, 0.4], [1.1, 0.91, -0.31, 0.37], [1.8, 0.88, -0.3, 0.28], [2.18, 0.82, -0.26, 0.18], [2.32, 0.66, -0.16, 0.06]],
+    cab: [[-1.85, 0.42, 0.43, 0.76, 0.7], [-1.15, 0.41, 0.84, 0.8, 0.62], [-0.7, 0.4, 0.94, 0.81, 0.62], [0.05, 0.39, 0.95, 0.81, 0.62], [0.35, 0.38, 0.88, 0.81, 0.62], [1.2, 0.36, 0.37, 0.76, 0.7]], pillars: [-0.28, -1.02], wheel: 0.33, axle: 1.38 },
+  { skin: [[-2.3, 0.76, -0.08, 0.4], [-2.24, 0.88, -0.2, 0.52], [-1.9, 0.94, -0.25, 0.56], [-1.0, 0.95, -0.27, 0.56], [0.2, 0.95, -0.27, 0.55], [1.2, 0.95, -0.27, 0.52], [1.9, 0.92, -0.25, 0.45], [2.22, 0.86, -0.2, 0.34], [2.34, 0.7, -0.1, 0.18]],
+    cab: [[-2.2, 0.53, 0.56, 0.82, 0.76], [-1.95, 0.55, 1.12, 0.85, 0.7], [-1.5, 0.55, 1.23, 0.86, 0.7], [-0.1, 0.54, 1.25, 0.86, 0.7], [0.3, 0.53, 1.17, 0.86, 0.7], [1.05, 0.51, 0.53, 0.82, 0.76]], pillars: [-0.25, -1.2], wheel: 0.38, axle: 1.4 },
+  { skin: [[-2.85, 0.84, -0.06, 0.46], [-2.8, 0.96, -0.14, 0.5], [-2.2, 0.99, -0.18, 0.5], [-0.9, 0.99, -0.2, 0.5], [0.4, 0.99, -0.2, 0.52], [1.5, 0.99, -0.2, 0.56], [2.3, 0.97, -0.18, 0.54], [2.68, 0.93, -0.14, 0.46], [2.8, 0.8, -0.06, 0.26]],
+    cab: [[-0.95, 0.48, 0.5, 0.88, 0.84], [-0.86, 0.49, 1.24, 0.9, 0.74], [-0.6, 0.5, 1.32, 0.9, 0.74], [0.7, 0.51, 1.33, 0.9, 0.74], [1.0, 0.52, 1.24, 0.9, 0.74], [1.65, 0.54, 0.56, 0.86, 0.8]], pillars: [0.1, -0.7], wheel: 0.42, axle: 1.75, bed: [-2.68, -1.06] },
+];
+function carShape(kind = 0) {
+  const B = BODIES[kind], P = [], N = [], K = [];
+  const tri = (a, b, c, k, n) => { P.push(...a, ...b, ...c); N.push(...(n || [null, null, null]).flatMap((q, i) => q || flatN(a, b, c))); K.push(k, k, k); };
+  const flatN = (a, b, c) => { const u = b.map((v, i) => v - a[i]), w = c.map((v, i) => v - a[i]), n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(...n) || 1; return n.map(v => v / l); };
+  // Rings run clockwise seen from the front; that makes outside the front face.
+  const loft = (rings, k) => {
+    const n = rings[0].length, at = (i, j) => rings[i][((j % n) + n) % n], norm = (i, j) => { const a = at(Math.max(0, i - 1), j), b = at(Math.min(rings.length - 1, i + 1), j), c = at(i, j - 1), d = at(i, j + 1); return flatN([0, 0, 0], d.map((v, q) => v - c[q]), b.map((v, q) => v - a[q])); };
+    for (let i = 0; i + 1 < rings.length; i++) for (let j = 0; j < n; j++) { const a = at(i, j), b = at(i + 1, j), c = at(i + 1, j + 1), d = at(i, j + 1), na = norm(i, j), nb = norm(i + 1, j), nc = norm(i + 1, j + 1), nd = norm(i, j + 1); tri(a, c, b, k, [na, nc, nb]); tri(a, d, c, k, [na, nd, nc]); }
+    for (const [r, s] of [[rings[0], 1], [rings[rings.length - 1], -1]]) for (let j = 1; j + 1 < n; j++) s > 0 ? tri(r[0], r[j + 1], r[j], k) : tri(r[0], r[j], r[j + 1], k);
+  };
+  const ring = (x, h) => [...h.map(([z, y]) => [x, y, z]), ...h.slice().reverse().map(([z, y]) => [x, y, -z])];
+  loft(B.skin.map(([x, w, lo, hi]) => ring(x, [[w * 0.55, hi + 0.03], [w * 0.9, hi], [w * 0.985, hi - 0.07], [w, (lo + hi) / 2 + 0.05], [w * 0.97, lo + 0.08], [w * 0.88, lo]])), 0);
+  loft(B.cab.map(([x, lo, hi, a, b]) => ring(x, [[b * 0.6, hi + 0.02], [b * 0.93, hi], [b, hi - Math.min(0.06, (hi - lo) / 2)], [a, lo], [a, lo - 0.08]])), 1);
+  if (B.bed) { const [a, b] = B.bed, y = 0.545; tri([a, y, -0.84], [a, y, 0.84], [b, y, 0.84], 3); tri([a, y, -0.84], [b, y, 0.84], [b, y, -0.84], 3); }
+  const R = B.wheel, S = 11; for (const x of [-B.axle, B.axle]) for (const s of [-1, 1]) { const w = B.skin[4][1], z0 = s * (w - 0.24), z1 = s * (w + 0.035), y = R - 0.5; for (let i = 0; i < S; i++) { const a = i / S * Math.PI * 2, b = (i + 1) / S * Math.PI * 2, p = (t, r, z) => [x + Math.cos(t) * r, y + Math.sin(t) * r, z], face = (q, r, t, k) => (s > 0 ? tri(q, r, t, k) : tri(q, t, r, k)); face([x, y, z1 - s * 0.03], p(a, R * 0.62, z1), p(b, R * 0.62, z1), 4); face(p(a, R * 0.62, z1), p(a, R, z1), p(b, R, z1), 2); face(p(a, R * 0.62, z1), p(b, R, z1), p(b, R * 0.62, z1), 2); face(p(a, R, z1), p(a, R, z0), p(b, R, z0), 2); face(p(a, R, z1), p(b, R, z0), p(b, R, z1), 2); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('aK', new THREE.Float32BufferAttribute(K, 1)); return g;
 }
 
-const carSkin = (U, on) => new THREE.ShaderMaterial({ uniforms: U, vertexShader: 'attribute float aK; varying vec3 vWorld,vL,vN; flat varying float vId; varying float vK; void main(){ vec4 w=instanceMatrix*vec4(position,1.); vWorld=w.xyz; vL=position; vK=aK; vN=mat3(instanceMatrix)*normal; vId=float(gl_InstanceID); gl_Position=projectionMatrix*viewMatrix*w; }',
-      fragmentShader: `precision highp float; varying vec3 vWorld,vL,vN; flat varying float vId; varying float vK; ${FOG} void main(){ vec3 n=normalize(vN), v=normalize(cameraPosition-vWorld); n=dot(n,v)<0.?-n:n; float f=pow(max(1.-dot(n,v),0.),3.), glass=step(.5,vK)*step(vK,1.5), wheel=step(1.5,vK);
-        float q=fract(vId*.37); vec3 paint=q<.45?vec3(.012,.014,.018):q<.65?vec3(.05,.052,.056):q<.8?vec3(.06,.008,.012):vec3(.008,.02,.04); vec3 c=paint*(1.-glass)+uGlow*(.016*max(n.y,0.)+.09*f*(1.-wheel)+.03*glass*max(n.y,0.))+vec3(1.,.62,.34)*.008*max(n.y,0.); c*=1.-wheel*.8; float bar=step(.1,vL.y)*step(vL.y,.24)*(1.-wheel), fly=1.-step(.5,mod(vId+1.,7.));
-        ${on ? '' : 'bar*=.06; fly=0.;'} c+=vec3(1.4,.06,.05)*bar*step(vL.x,-2.1)*step(.35,abs(vL.z))+vec3(1.3,1.2,1.05)*bar*step(2.05,vL.x)*step(.45,abs(vL.z)); c+=fly*vec3(.1,.8,1.)*step(vL.y,-.1)*(.5+.8*step(.6,abs(vL.z))); gl_FragColor=vec4(applyFog(c,vWorld),1.); }` });
+const CAR_V = 'attribute float aK,iId; varying vec3 vWorld,vL,vN,vA; flat varying float vId; varying float vK; void main(){ vec4 w=instanceMatrix*vec4(position,1.); vWorld=w.xyz; vL=position; vK=aK; vN=mat3(instanceMatrix)*normal; vA=normal; vId=iId; gl_Position=projectionMatrix*viewMatrix*w; }';
+function carSkin(U, on, kind) {
+  const B = BODIES[kind], f = n => `(${n.toFixed(3)})`, nose = B.skin[8][0], tail = B.skin[0][0], C = B.cab, lit = B.skin[7], back = B.skin[1];
+  return new THREE.ShaderMaterial({ uniforms: U, vertexShader: CAR_V, fragmentShader: `precision highp float; varying vec3 vWorld,vL,vN,vA; flat varying float vId; varying float vK; uniform float uWet; ${FOG}
+    void main(){ vec3 n=normalize(vN), v=normalize(cameraPosition-vWorld), a=normalize(vA); float k=floor(vK+.5), q=fract(vId*.377+.13), az=abs(vL.z);
+      vec3 paint=q<.24?vec3(.016,.018,.022):q<.42?vec3(.16,.165,.17):q<.58?vec3(.07,.075,.08):q<.7?vec3(.14,.012,.016):q<.84?vec3(.012,.035,.085):q<.93?vec3(.02,.06,.05):vec3(.13,.07,.02);
+      float fr=pow(max(1.-max(dot(n,v),0.),0.),4.), gloss=.05+.8*fr, glass=0.;
+      if(k==1.){ // windows: the sides between the pillars, and both screens
+        float side=step(.55,abs(a.z)), y0=${f(C[2][1] + 0.05)}, y1=${f(C[3][2] - 0.09)}, post=min(abs(vL.x-${f(B.pillars[0])}),abs(vL.x-${f(B.pillars[1])}));
+        float s=side*smoothstep(y0,y0+.02,vL.y)*smoothstep(y1+.02,y1,vL.y)*smoothstep(.035,.05,post)*step(${f(C[0][0] + 0.32)},vL.x)*step(vL.x,${f(C[5][0] - 0.3)});
+        float e=(1.-side)*step(.32,abs(a.x))*smoothstep(${f(C[2][4])},${f(C[2][4] - 0.05)},az)*step(${f(C[0][1] + 0.04)},vL.y); glass=clamp(s+e,0.,1.);
+      }
+      vec3 c=paint; if(k==0.){ // seams, dark sills, arches, grille
+        float seam=min(min(abs(vL.x-${f(B.pillars[0])}),abs(vL.x-${f(C[5][0] - 0.25)})),abs(vL.x-${f(C[0][0] + 0.55)})); c*=1.-.75*smoothstep(.014,.004,seam)*step(.6,abs(a.z));
+        float arch=min(length(vL.xy-vec2(${f(B.axle)},${f(B.wheel - 0.5)})),length(vL.xy-vec2(${f(-B.axle)},${f(B.wheel - 0.5)}))); c*=mix(.08,1.,smoothstep(${f(B.wheel + 0.04)},${f(B.wheel + 0.07)},arch)); c*=mix(.25,1.,smoothstep(${f(B.skin[4][2] + 0.07)},${f(B.skin[4][2] + 0.11)},vL.y));
+        float gr=step(${f(nose - 0.2)},vL.x)*step(az,.42)*step(vL.y,${f((lit[2] + lit[3]) / 2 + 0.08)}); c=mix(c,vec3(.008)+.02*step(.5,fract(vL.y*18.)),gr); }
+      c=mix(c,vec3(.004,.006,.009),glass); gloss=mix(gloss,.12+.88*fr,glass);
+      if(k==2.){ c=vec3(.009); gloss=.02; } if(k==3.){ c=vec3(.006); gloss=.0; } if(k==4.){ float sp=abs(sin(atan(vL.y-${f(B.wheel - 0.5)},abs(vL.x)-${f(B.axle)})*2.5)); c=mix(vec3(.012),vec3(.12,.125,.13),smoothstep(.25,.6,sp)); gloss=.1; }
+      // What a wet car reflects at night: haze above, a line of lamps, neon at the kerb.
+      vec3 r=reflect(-v,n); float sky=smoothstep(-.05,.7,r.y); vec3 env=uGlow*(.1+.5*sky)+vec3(1.,.62,.32)*(smoothstep(.06,.0,abs(r.y-.32))*.8+exp(-abs(r.y-.02)*22.)*.45);
+      vec3 col=c*(uGlow*(.1+.32*max(n.y,0.))+vec3(1.,.66,.4)*(.1+.36*max(n.y,0.)))+env*gloss*(.55+.45*uWet)*.5;
+      float yf=${f((lit[2] + lit[3]) / 2 + 0.13)}, yr=${f((back[2] + back[3]) / 2 + 0.16)}, hl=step(${f(nose - 0.34)},vL.x)*step(abs(vL.y-yf),.055)*step(.46,az)*(1.-step(.5,k)), tl=step(vL.x,${f(tail + 0.16)})*step(abs(vL.y-yr),.05)*step(.42,az)*(1.-step(.5,k)), pl=step(vL.x,${f(tail + 0.1)})*step(az,.17)*step(abs(vL.y-yr+.18),.05)*(1.-step(.5,k));
+      col=mix(col,${on ? 'vec3(1.7,1.6,1.4)' : 'vec3(.1,.11,.12)+env*.12'},hl); col=mix(col,${on ? 'vec3(1.6,.05,.04)' : 'vec3(.09,.004,.006)+env*.04'},tl); col=mix(col,vec3(.1),pl);
+      ${on ? 'float fly=1.-step(.5,mod(vId+1.,7.)); col=mix(col,vec3(.05,.7,1.)*1.1,fly*step(.75,k)*step(k,2.5)*step(1.5,k)+fly*step(vL.y,-.24)*step(k,.5));' : ''}
+      gl_FragColor=vec4(applyFog(col,vWorld),1.); }` });
+}
+// One mesh per body style. Every car keeps the style it was given.
+function fleet(kinds, U, on) {
+  const by = [[], [], []], slot = kinds.map((k, i) => { by[k].push(i); return [k, by[k].length - 1]; }), mesh = by.map((ids, k) => { const g = carShape(k); g.setAttribute('iId', new THREE.InstancedBufferAttribute(new Float32Array(ids.length ? ids : [0]), 1)); const m = new THREE.InstancedMesh(g, carSkin(U, on, k), Math.max(1, ids.length)); m.frustumCulled = false; m.visible = ids.length > 0; return m; });
+  return { mesh, put: (i, m) => mesh[slot[i][0]].setMatrixAt(slot[i][1], m), done: () => mesh.forEach(m => { m.instanceMatrix.needsUpdate = true; }) };
+}
+const style = i => { const r = hash(i * 31 + 5); return r < 0.42 ? 0 : r < 0.78 ? 1 : 2; };
 
 // Cars keep right (or left), queue behind each other, wait at red lights and
 // pause at stop signs. One in seven has better things to do and flies.
@@ -152,7 +201,7 @@ export class Traffic {
     for (const r of this.routes) for (const j of net) {
       if (!j.kind) continue; let best = null, bd = 13; for (const s of r.seg) { const t = Math.max(0, Math.min(s.l, (j.p[0] - s.a[0]) * s.ux + (j.p[1] - s.a[1]) * s.uz)), d = Math.hypot(s.a[0] + s.ux * t - j.p[0], s.a[1] + s.uz * t - j.p[1]); if (d < bd) { bd = d; best = { d: s.at + t, u: [s.ux, s.uz] }; } }
       if (!best) continue; const arm = j.arms.slice().sort((a, b) => Math.abs(b.d[0] * best.u[0] + b.d[1] * best.u[1]) - Math.abs(a.d[0] * best.u[0] + a.d[1] * best.u[1]))[0]; if (j.kind === 'side' && !arm.g) continue;
-      r.stops.push({ d: best.d, back: Math.max(6, ...j.arms.filter(q => q.g !== arm.g).map(q => q.w / 2)) + 3.6, off: j.off, g: arm.g, lit: j.kind === 'light' });
+      r.stops.push({ d: best.d, back: Math.max(5, ...j.arms.filter(q => q.g !== arm.g).map(q => q.w / 2)) + 8.6, off: j.off, g: arm.g, lit: j.kind === 'light' });
     }
     for (const r of this.routes) r.stops.sort((a, b) => a.d - b.d);
     const total = this.routes.reduce((s, r) => s + r.L * r.w, 0), len = this.routes.reduce((s, r) => s + r.L, 0); this.cars = []; this.max = this.routes.length ? Math.min(330, Math.round(len / 34)) : 0;
@@ -161,30 +210,32 @@ export class Traffic {
       this.cars.push({ r, s: hash(i * 7) * r.L, dir: hash(i * 11) < 0.5 ? 1 : -1, v: (fly ? 22 : 9) * (0.7 + hash(i * 13) * 0.6), now: 6, y: fly ? 46 + Math.floor(hash(i * 19) * 3) * 13 + hash(i * 23) * 7 : 0.5, lane: hash(i * 29) * 4, fly, wait: 0, past: null });
     }
     this.lanes = new Map(); for (const c of this.cars) if (!c.fly) { const k = this.routes.indexOf(c.r) + (c.dir > 0 ? '+' : '-'); this.lanes.has(k) ? this.lanes.get(k).push(c) : this.lanes.set(k, [c]); }
-    this.dots = dots(this.max * 2, U); this.on = new Set();
-    this.body = new THREE.InstancedMesh(carShape(), carSkin(U, true), Math.max(1, this.max)); this.body.frustumCulled = false; this.m = new THREE.Matrix4();
+    // Start them a car's length apart, and drop any that don't fit the street.
+    for (const lane of this.lanes.values()) { const L = lane[0].r.L, fit = Math.floor(L / 11); lane.sort((a, b) => a.s - b.s); lane.forEach((c, i) => { if (i >= fit) { c.spare = true; return; } c.s = Math.min(Math.max(c.s, i ? lane[i - 1].s + 9.5 : 0), L - (Math.min(fit, lane.length) - i) * 9.5); }); }
+    this.dots = dots(this.max * 2, U);
+    this.fleet = fleet(this.cars.map((c, i) => (c.fly ? 0 : style(i))), U, true); this.body = this.fleet.mesh; this.m = new THREE.Matrix4();
   }
   drive(dt, n) {
     const T = this.U.uTime.value;
     for (const lane of this.lanes.values()) {
-      const L = lane[0].r.L, go = lane.filter(c => c.i < n).sort((a, b) => a.s - b.s);
+      const L = lane[0].r.L, go = lane.filter(c => c.i < n && !c.spare).sort((a, b) => a.s - b.s);
       go.forEach((c, i) => {
-        let want = c.v; if (go.length > 1) { const a = go[(i + 1) % go.length], gap = (i + 1 < go.length ? a.s : a.s + L) - c.s - 6.6; want = Math.min(want, Math.max(0, gap)); }
-        for (const q of c.r.stops) { const at = (c.dir > 0 ? q.d : L - q.d) - q.back, D = at - c.s; if (D < -1 || D > 34) continue;
+        let want = c.v; if (go.length > 1) { const a = go[(i + 1) % go.length], gap = (i + 1 < go.length ? a.s : a.s + L) - c.s - 7.4; want = Math.min(want, Math.max(0, gap)); }
+        for (const q of c.r.stops) { const at = (c.dir > 0 ? q.d : L - q.d) - q.back, D = at - c.s; if (D < -1 || D > 38) continue;
           if (q.lit) { const k = light(T, q.off, q.g); if (k === 0 || (k === 1 && D > 9)) want = Math.min(want, Math.max(0, D - 0.4) * 0.75); } else if (c.past !== q) { want = Math.min(want, Math.max(0.35, D * 0.7)); if (D < 1.2) { want = 0; if ((c.wait += dt) > 1.2) { c.past = q; c.wait = 0; } } } }
         c.now += Math.max(-14 * dt, Math.min(4 * dt, want - c.now)); c.s += Math.max(0, c.now) * dt; if (c.s > L) { c.s -= L; c.past = null; }
       });
     }
   }
-  update(dt, level) {
+  update(dt, level, eye) {
     const n = Math.round(this.max * level), { position, aDir, aSize, aCol } = this.dots.a; if (!this.cars.length) return; if (this.cars[0].i === undefined) this.cars.forEach((c, i) => { c.i = i; });
     this.drive(dt, n);
     this.cars.forEach((c, i) => {
       if (c.fly) { c.s += c.v * dt; if (c.s > c.r.L) c.s -= c.r.L; } const d = c.dir > 0 ? c.s : c.r.L - c.s;
-      const s = c.r.seg.find(q => d <= q.at + q.l) || c.r.seg[c.r.seg.length - 1], t = d - s.at, side = (c.fly ? 5.5 + c.lane : c.r.w * 0.24) * this.S, dx = s.ux * c.dir, dz = s.uz * c.dir, x = s.a[0] + s.ux * t - dz * side, z = s.a[1] + s.uz * t + dx * side, on = i < n;
-      for (let k = 0; k < 2; k++) { const o = (k ? 1 : -1) * 0.72, j = i * 2 + k; position.setXYZ(j, x - dz * o, on ? c.y + 0.2 : -50, z + dx * o); aDir.setXYZ(j, dx, 0, dz); aSize.setX(j, c.fly ? 1.7 : 1.25); aCol.setXYZW(j, 1, 1, 1, 1); }
-      this.m.set(dx, 0, -dz, x, 0, 1, 0, on ? c.y : -50, dz, 0, dx, z, 0, 0, 0, 1); this.body.setMatrixAt(i, this.m);
+      const s = c.r.seg.find(q => d <= q.at + q.l) || c.r.seg[c.r.seg.length - 1], t = d - s.at, side = (c.fly ? 5.5 + c.lane : c.r.w * 0.24) * this.S, dx = s.ux * c.dir, dz = s.uz * c.dir, x = s.a[0] + s.ux * t - dz * side, z = s.a[1] + s.uz * t + dx * side, on = i < n && !c.spare, end = (eye.x - x) * dx + (eye.z - z) * dz > 0 ? 2.42 : -2.42;
+      for (let k = 0; k < 2; k++) { const o = (k ? 1 : -1) * 0.72, j = i * 2 + k; position.setXYZ(j, x - dz * o + dx * end, on ? c.y + 0.16 : -50, z + dx * o + dz * end); aDir.setXYZ(j, dx, 0, dz); aSize.setX(j, c.fly ? 1.7 : 1.25); aCol.setXYZW(j, 1, 1, 1, 1); }
+      this.m.set(dx, 0, -dz, x, 0, 1, 0, on ? c.y : -50, dz, 0, dx, z, 0, 0, 0, 1); this.fleet.put(i, this.m);
     });
-    position.needsUpdate = aDir.needsUpdate = aSize.needsUpdate = aCol.needsUpdate = this.body.instanceMatrix.needsUpdate = true;
+    position.needsUpdate = aDir.needsUpdate = aSize.needsUpdate = aCol.needsUpdate = true; this.fleet.done();
   }
 }
