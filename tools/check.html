@@ -1,0 +1,17 @@
+<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Afterglow map check</title>
+<style>body{margin:0;background:#111;color:#ddd;font:13px system-ui}canvas{display:block}pre{white-space:pre-wrap;padding:8px;margin:0}</style>
+<canvas id="c" width="900" height="900"></canvas><pre id="o">Loading</pre>
+<script type="module">
+// Flat drawing of what the live map has for a place: ?at=lat,lon&reach=metres
+import { cityAt } from '../js/map.js';
+import { node, junctions } from '../js/net.js';
+const q = new URLSearchParams(location.search), [lat, lon] = (q.get('at') || '35.8381,-78.6420').split(',').map(Number), R = +(q.get('reach') || 850), o = document.getElementById('o'), x = document.getElementById('c').getContext('2d'), k = 450 / R, P = p => [450 + p[0] * k, 450 + p[1] * k];
+const poly = (p, f, s) => { x.beginPath(); p.forEach((v, i) => (i ? x.lineTo(...P(v)) : x.moveTo(...P(v)))); if (f) { x.closePath(); x.fillStyle = f; x.fill(); } if (s) { x.strokeStyle = s; x.stroke(); } };
+try {
+  const c = await cityAt({ lat, lon, name: 'check' }, R); x.fillStyle = '#181818'; x.fillRect(0, 0, 900, 900);
+  c.parks.forEach(p => poly(p, '#16351d')); (c.water || []).forEach(p => poly(p, '#0b3350')); (c.aprons || []).forEach(p => poly(p, '#333')); (c.runways || []).forEach(r => { x.lineWidth = r.w * k; poly(r.pts, 0, '#446'); });
+  c.roads.forEach(r => { x.lineWidth = Math.max(1, r.w * k); poly(r.pts, 0, r.lvl ? '#a64' : r.quiet ? '#666' : '#999'); }); x.lineWidth = 1; c.buildings.forEach(b => poly(b.p, b.made ? '#74c' : b.h > 25 ? '#f55' : b.house ? '#da5' : '#5ad')); c.venues.forEach(v => { x.fillStyle = '#0f0'; x.fillRect(...P(v.at), 3, 3); });
+  const hs = c.buildings.map(b => b.h).sort((a, b) => b - a), j = junctions(node(c.roads)), kinds = {}; j.forEach(v => { kinds[v.kind] = (kinds[v.kind] || 0) + 1; });
+  o.textContent = JSON.stringify({ buildings: c.buildings.length, houses: c.buildings.filter(b => b.house).length, made: c.buildings.filter(b => b.made).length, tallest: hs.slice(0, 14).map(Math.round), roads: c.roads.length, kinds, parks: c.parks.length, water: (c.water || []).length, runways: (c.runways || []).length, aprons: (c.aprons || []).length, iata: c.iata, venues: c.venues.length, names: c.venues.slice(0, 40).map(v => v.name).join('; ') });
+} catch (e) { o.textContent = 'Failed: ' + e.message; }
+</script>
