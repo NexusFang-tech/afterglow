@@ -40,10 +40,10 @@ let nextBolt = 5, home = null, marks = [];
 
 function use(city, spot) {
   if (built) { scene.remove(built.root); built.dispose(); }
-  if (spot) city = { ...city, focus: spot.at, label: spot.name === 'Fayetteville Street' ? 'Downtown Raleigh' : `${spot.name}, ${city.name}` };
+  if (spot) city = { ...city, focus: spot.at, spot: spot.name, label: spot.name === 'Fayetteville Street' ? 'Downtown Raleigh' : `${spot.name}, ${city.name}` };
   place = city; built = buildCity(city, U, marks); scene.add(built.root);
   ground.U.tMap.value = built.map; ground.U.uHalf.value = built.half; ground.U.uWild.value = (city.kind && city.kind !== 'city') || city.simplified ? 1 : 0; ground.U.uFocus.value.set(...city.focus);
-  const mode = drift?.mode || 'street'; drift = new Drift({ ...city, roads: built.roads, runways: built.runways, buildings: built.buildings, marks: built.marks, focus: built.gate || city.focus }, cam); drift.mode = mode; fade = 0; sky3.reset(city); sky3.poll(); pollBusy(city); label(); spots();
+  const mode = drift?.mode || 'street'; drift = new Drift({ ...city, roads: built.roads, runways: built.runways, buildings: built.buildings, marks: built.marks, focus: built.gate || city.focus, survey: built.sv }, cam); drift.mode = mode; fade = 0; sky3.reset({ ...city, sv: built.sv }); sky3.poll(); pollBusy(city); label(); spots();
 }
 
 // The three clocks a street runs on: the hour, the day and who's out.
@@ -132,6 +132,17 @@ $('go').onclick = () => enter(true); $('quiet').onclick = () => enter(false); $(
 document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { drift.mode = b.dataset.mode; label(); b.blur(); });
 document.querySelectorAll('[data-mood]').forEach(b => b.onclick = () => { pick = b.dataset.mood === 'live' ? null : b.dataset.mood; label(); b.blur(); });
 $('where').onclick = () => $('find').showModal(); $('shut').onclick = () => $('find').close(); $('find').addEventListener('close', () => { $('where').blur(); wake(); });
+// Downtown Raleigh from the live map when it answers, with the landmark models
+// on top. The hand-made one is the understudy.
+async function downtown(s) {
+  const lat = home.lat - s.at[1] / 110574, lon = home.lon + s.at[0] / (111320 * Math.cos(home.lat * Math.PI / 180)), p = { lat, lon, name: home.name, us: true, label: s.name === 'Fayetteville Street' ? 'Downtown Raleigh' : `${s.name}, Raleigh` }, [c, m] = await Promise.all([cityAt(p), landmarksNear(p, 1500)]);
+  c.tz = home.tz; c.spot = s.name; c.holo = [-s.at[0], -s.at[1]]; c.amp = { at: [home.amp.at[0] - s.at[0], home.amp.at[1] - s.at[1]], turn: home.amp.turn }; return [c, m];
+}
+async function goDowntown(s) {
+  $('msg').textContent = 'Laying out the streets…'; $('find').classList.add('busy'); let got = null; try { got = await downtown(s); } catch { /* use the bundled one */ }
+  if (place.name !== home.name) weatherAt(home).then(w => { weather = w; label(); }).catch(() => { weather = { live: false, mood: 'rain' }; }); pick = null; if (got) { marks = got[1]; use(got[0]); } else { marks = await landmarksNear(home, 1400); use(home, s); }
+  $('msg').textContent = ''; $('find').classList.remove('busy'); $('find').close();
+}
 async function travel(find, reach) {
   $('msg').textContent = 'Finding it and laying out the streets…'; $('find').classList.add('busy');
   try {
@@ -143,8 +154,8 @@ async function travel(find, reach) {
 const LIVE = [['North Hills', 35.8369, -78.6398, 'Raleigh'], ['RDU Airport', 35.8786, -78.7946, 'Raleigh'], ['NC State', 35.7876, -78.6705, 'Raleigh'], ['Times Square', 40.7580, -73.9855, 'New York'], ['The Loop', 41.8827, -87.6278, 'Chicago'], ['Las Vegas Strip', 36.1127, -115.1728, 'Las Vegas'], ['Shibuya', 35.6595, 139.7005, 'Tokyo', 0, 1], ['Westminster', 51.5007, -0.1246, 'London', 0, 1], ['Eiffel Tower', 48.8584, 2.2945, 'Paris']];
 function spots() {
   const box = (id, list) => $(id).replaceChildren(...list.map(([name, go, on]) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = name; if (on) b.setAttribute('aria-pressed', 'true'); b.onclick = go; return b; }));
-  box('near', home.spots.map(s => [s.name, async () => { $('find').close(); if (place.name !== home.name || !place.simplified) { marks = await landmarksNear(home); weatherAt(home).then(w => { weather = w; }).catch(() => { weather = { live: false, mood: 'rain' }; }); } use(home, s); }, place.simplified && place.focus[0] === s.at[0] && place.focus[1] === s.at[1]]));
-  box('far', LIVE.map(([name, lat, lon, city, reach, left]) => [name, () => travel(async () => ({ lat, lon, name: city, label: `${name}, ${city}`, left: !!left }), reach || undefined)]));
+  box('near', home.spots.map(s => [s.name, () => goDowntown(s), place.spot === s.name]));
+  box('far', LIVE.map(([name, lat, lon, city, reach, left]) => [name, () => travel(async () => ({ lat, lon, name: city, label: `${name}, ${city}`, left: !!left, us: /Raleigh|New York|Chicago|Las Vegas/.test(city) }), reach || undefined)]));
 }
 $('form').onsubmit = e => { e.preventDefault(); const q = $('q').value.trim(); if (q) travel(() => findPlace(q)); };
 $('here').onclick = () => { if (!navigator.geolocation) { $('msg').textContent = "This browser can't share a location. Type an address instead."; return; } $('msg').textContent = 'Waiting for your location…'; navigator.geolocation.getCurrentPosition(p => travel(() => placeAt(p.coords.latitude, p.coords.longitude)), () => { $('msg').textContent = 'Location is off for this page. Type an address instead.'; }, { timeout: 12000 }); };
@@ -156,7 +167,7 @@ addEventListener('keydown', wake); addEventListener('resize', size); document.ad
 
 (async () => {
   await Promise.race([document.fonts.load('800 40px Inter'), new Promise(r => setTimeout(r, 1500))]).catch(() => {});
-  home = await bundled(); home.holo = [0, 0]; marks = await landmarksNear(home, 1400); use(home, home.spots[0]); size(); document.body.classList.add('ready');
+  home = await bundled(); home.holo = [0, 0]; home.us = true; marks = await landmarksNear(home, 1400); use(home, home.spots[0]); size(); document.body.classList.add('ready'); const first = place; downtown(home.spots[0]).then(([c, m]) => { if (place === first) { marks = m; use(c); } }).catch(() => {});
   weatherAt(place).then(w => { weather = w; canSearch = true; }).catch(() => {}).finally(() => { document.body.classList.toggle('live', canSearch); label(); });
   setInterval(() => { if (!document.hidden) sky3.poll(); }, 1e4); setInterval(() => { if (canSearch) weatherAt(place).then(w => { weather = w; }).catch(() => {}); }, 6e5);
   window.__afterglow = { tick, state: () => ({ place, drift, weather, U, info: R.info, wave, built, air: sky3, home, use }), hold: false };

@@ -7,9 +7,8 @@ const sub = (a, b) => [a[0] - b[0], a[1] - b[1]], len = a => Math.hypot(a[0], a[
 const cross = (p, d, q, e) => { const k = d[0] * e[1] - d[1] * e[0]; if (Math.abs(k) < 0.12) return null; const t = ((q[0] - p[0]) * e[1] - (q[1] - p[1]) * e[0]) / k; return [p[0] + d[0] * t, p[1] + d[1] * t]; };
 const LIFT = 0.15;
 
-export function paving(city, net, U) {
-  const F = city.focus, S = { p: [], n: [], u: [] }, M = { p: [], u: [] }, side = city.left ? -1 : 1, near = p => len(sub(p, F)) < 760;
-  const walkW = r => (r.w > 20 || r.lvl ? 0 : r.quiet ? 1.9 : city.simplified ? 4.8 : 3.2), grid = new Map(); for (const j of net) { const k = Math.floor(j.p[0] / 20) + ',' + Math.floor(j.p[1] / 20); grid.has(k) ? grid.get(k).push(j) : grid.set(k, [j]); }
+export function paving(city, net, U, sv) {
+  const F = city.focus, S = { p: [], n: [], u: [] }, M = { p: [], u: [] }, side = city.left ? -1 : 1, near = p => len(sub(p, F)) < 760, grid = new Map(); for (const j of net) { const k = Math.floor(j.p[0] / 20) + ',' + Math.floor(j.p[1] / 20); grid.has(k) ? grid.get(k).push(j) : grid.set(k, [j]); }
   const at = p => { let b = null, d = 13.5; const x = Math.floor(p[0] / 20), z = Math.floor(p[1] / 20); for (let i = -1; i < 2; i++) for (let k = -1; k < 2; k++) for (const j of grid.get((x + i) + ',' + (z + k)) || []) { const q = len(sub(p, j.p)); if (q < d) { d = q; b = j; } } return b; };
   // Where two curbs meet at a corner. s: which side of the arm, looking outwards.
   const corner = (j, a, s, off) => {
@@ -17,33 +16,48 @@ export function paving(city, net, U) {
     const o = a.w / 2 + off, p = [j.p[0] - a.d[1] * s * o, j.p[1] + a.d[0] * s * o]; if (!best || bd > 2.75) return { pt: p, t: 0 }; const q = best.w / 2 + off, e = best.d, r = [j.p[0] + e[1] * s * q, j.p[1] - e[0] * s * q], x = cross(p, a.d, r, e); if (!x) return { pt: p, t: 0 }; const t = (x[0] - j.p[0]) * a.d[0] + (x[1] - j.p[1]) * a.d[1]; return t > 26 || t < -4 ? { pt: p, t: 0 } : { pt: x, t };
   };
   const quad = (a, b, c, d, n, ua, ub, uc, ud) => { S.p.push(...a, ...b, ...c, ...a, ...c, ...d); for (let i = 0; i < 6; i++) S.n.push(...n); S.u.push(...ua, ...ub, ...uc, ...ua, ...uc, ...ud); };
-  const paint = (c, f, l, w, tone = 1, hue = 0) => { const r = [-f[1], f[0]], P = (i, k) => [c[0] + f[0] * l * i / 2 + r[0] * w * k / 2, 0.035, c[1] + f[1] * l * i / 2 + r[1] * w * k / 2]; M.p.push(...P(-1, -1), ...P(-1, 1), ...P(1, 1), ...P(-1, -1), ...P(1, 1), ...P(1, -1)); for (let i = 0; i < 6; i++) M.u.push(tone + hue * 2); };
+  const tile = (a, b, c, d, tone) => { const P = q => [q[0], 0.035, q[1]]; M.p.push(...P(a), ...P(b), ...P(c), ...P(a), ...P(c), ...P(d)); for (let i = 0; i < 6; i++) M.u.push(tone); };
+  const paint = (c, f, l, w, tone = 1, hue = 0) => { const r = [-f[1], f[0]], P = (i, k) => [c[0] + f[0] * l * i / 2 + r[0] * w * k / 2, c[1] + f[1] * l * i / 2 + r[1] * w * k / 2]; tile(P(-1, -1), P(-1, 1), P(1, 1), P(1, -1), tone + hue * 2); };
+  // Paint only goes on this road's own asphalt.
+  const clear = (x, z, r, m = 0.4) => !sv.road(x, z, m, r) && !sv.hit(x, z, 0.2, 1);
 
-  for (const r of city.roads) {
-    const cuts = r.pts.map(at); let from = 0;
+  city.roads.forEach((r, ri) => {
+    const cuts = r.pts.map(at), lift = LIFT + (ri % 9) * 0.004; let from = 0;
     for (let i = 1; i < r.pts.length; i++) {
-      if (!cuts[i] && i < r.pts.length - 1) continue; if (cuts[i] && cuts[i] === cuts[from] ) { from = i; continue; }
+      if (!cuts[i] && i < r.pts.length - 1) continue; if (cuts[i] && cuts[i] === cuts[from]) { from = i; continue; }
       const A = cuts[from], B = cuts[i], line = r.pts.slice(from, i + 1).map(p => p.slice()); from = i; if (A) line[0] = A.p.slice(); if (B) line[line.length - 1] = B.p.slice(); if (!line.some(near)) continue;
-      const seg = line.slice(1).map((p, k) => { const d = sub(p, line[k]), l = len(d) || 1; return [d[0] / l, d[1] / l, l]; }), L = seg.reduce((a, s) => a + s[2], 0); if (L < 8) continue;
-      const arm = (j, d) => j && j.arms.slice().sort((a, b) => (b.d[0] * d[0] + b.d[1] * d[1]) - (a.d[0] * d[0] + a.d[1] * d[1]))[0], a0 = arm(A, seg[0]), z = seg[seg.length - 1], a1 = arm(B, [-z[0], -z[1]]), W = walkW(r);
-      const off = (k, s, o) => { const a = seg[Math.max(0, k - 1)], b = seg[Math.min(seg.length - 1, k)], n = [-(a[1] + b[1]), a[0] + b[0]], l = len(n) || 1, c = Math.max(0.5, (n[0] * -b[1] + n[1] * b[0]) / l); return [line[k][0] + n[0] / l * s * o / c, line[k][1] + n[1] / l * s * o / c]; };
-      if (W) for (const s of [-1, 1]) {
-        const edge = o => line.map((p, k) => (k === 0 && a0 ? corner(A, a0, s, o).pt : k === line.length - 1 && a1 ? corner(B, a1, -s, o).pt : off(k, s, r.w / 2 + o))), I = edge(0), O = edge(W); let u = 0;
-        for (let k = 0; k + 1 < line.length; k++) { const f = seg[k]; if ((I[k + 1][0] - I[k][0]) * f[0] + (I[k + 1][1] - I[k][1]) * f[1] < 0.2) continue; const l = f[2], a = [I[k][0], LIFT, I[k][1]], b = [I[k + 1][0], LIFT, I[k + 1][1]], c = [O[k + 1][0], LIFT, O[k + 1][1]], d = [O[k][0], LIFT, O[k][1]], g = [I[k][0], 0, I[k][1]], h = [I[k + 1][0], 0, I[k + 1][1]], t = q => (q[0] - line[k][0]) * f[0] + (q[1] - line[k][1]) * f[1] + u, n = [f[1] * s, 0, -f[0] * s];
-          if (s > 0) { quad(a, d, c, b, [0, 1, 0], [t(I[k]), 0], [t(O[k]), W], [t(O[k + 1]), W], [t(I[k + 1]), 0]); quad(g, a, b, h, n, [t(I[k]), -1], [t(I[k]), -1], [t(I[k + 1]), -1], [t(I[k + 1]), -1]); }
-          else { quad(a, b, c, d, [0, 1, 0], [t(I[k]), 0], [t(I[k + 1]), 0], [t(O[k + 1]), W], [t(O[k]), W]); quad(g, h, b, a, n, [t(I[k]), -1], [t(I[k + 1]), -1], [t(I[k + 1]), -1], [t(I[k]), -1]); } u += l; }
+      const seg = line.slice(1).map((p, k) => { const d = sub(p, line[k]), l = len(d) || 1e-6; return [d[0] / l, d[1] / l, l]; }), L = seg.reduce((a, s) => a + s[2], 0); if (L < 8) continue;
+      const arm = (j, d) => j && j.arms.slice().sort((a, b) => (b.d[0] * d[0] + b.d[1] * d[1]) - (a.d[0] * d[0] + a.d[1] * d[1]))[0], a0 = arm(A, seg[0]), z = seg[seg.length - 1], a1 = arm(B, [-z[0], -z[1]]);
+      // The normal at each bend, stretched so the edge keeps its distance.
+      const turn = line.map((_, k) => { const a = seg[Math.max(0, k - 1)], b = seg[Math.min(seg.length - 1, k)], n = [-(a[1] + b[1]), a[0] + b[0]], l = len(n) || 1, c = Math.max(0.6, (n[0] * -b[1] + n[1] * b[0]) / l); return [n[0] / l / c, n[1] / l / c]; }), off = (k, o) => [line[k][0] + turn[k][0] * o, line[k][1] + turn[k][1] * o];
+      for (const s of [-1, 1]) {
+        const W = r.median === s ? (r.w > 6 ? 0.55 : 0) : r.walk; if (!W || r.lvl) continue;
+        const edge = o => line.map((p, k) => (k === 0 && a0 ? corner(A, a0, s, o).pt : k === line.length - 1 && a1 ? corner(B, a1, -s, o).pt : off(k, s * (r.w / 2 + o)))), I = edge(0), O = edge(W); let u = 0;
+        for (let k = 0; k + 1 < line.length; k++) {
+          const f = seg[k], n = [f[1] * s, 0, -f[0] * s], t = q => (q[0] - line[k][0]) * f[0] + (q[1] - line[k][1]) * f[1] + u, fwd = (a, b) => (b[0] - a[0]) * f[0] + (b[1] - a[1]) * f[1]; if (fwd(I[k], I[k + 1]) < 0.05 && fwd(O[k], O[k + 1]) < 0.05) { u += f[2]; continue; }
+          const N = Math.max(1, Math.ceil(f[2] / 2.2)), mix = (a, b, q) => [a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q];
+          for (let q = 0; q < N; q++) {
+            const i0 = mix(I[k], I[k + 1], q / N), i1 = mix(I[k], I[k + 1], (q + 1) / N), o0 = mix(O[k], O[k + 1], q / N), o1 = mix(O[k], O[k + 1], (q + 1) / N), c = [(i0[0] + i1[0] + o0[0] + o1[0]) / 4, (i0[1] + i1[1] + o0[1] + o1[1]) / 4], om = mix(o0, o1, 0.5), im = mix(i0, i1, 0.5);
+            if (sv.road(c[0], c[1], 0.12, null, 0) || sv.road(om[0] * 0.8 + c[0] * 0.2, om[1] * 0.8 + c[1] * 0.2, 0.25, null, 0) || sv.road(im[0] * 0.8 + c[0] * 0.2, im[1] * 0.8 + c[1] * 0.2, 0.25, null, 0) || sv.hit(im[0], im[1], 0, 1)) continue;
+            const a = [i0[0], lift, i0[1]], b = [i1[0], lift, i1[1]], C = [o1[0], lift, o1[1]], d = [o0[0], lift, o0[1]], g = [i0[0], 0, i0[1]], h = [i1[0], 0, i1[1]], ta = [t(i0), 0], tb = [t(i1), 0], tc = [t(o1), W], td = [t(o0), W];
+            if (s > 0) { quad(a, d, C, b, [0, 1, 0], ta, td, tc, tb); quad(g, a, b, h, n, [ta[0], -1], [ta[0], -1], [tb[0], -1], [tb[0], -1]); } else { quad(a, b, C, d, [0, 1, 0], ta, tb, tc, td); quad(g, h, b, a, n, [ta[0], -1], [tb[0], -1], [tb[0], -1], [ta[0], -1]); }
+          } u += f[2];
+        }
       }
       // Crosswalk and stop bar at each end that has a light or a stop sign.
-      const gap = [0, 0]; [[A, a0, 0], [B, a1, 1]].forEach(([j, a, e]) => {
-        if (!j || !a) return; const t = Math.max(corner(j, a, 1, 0).t, corner(j, a, -1, 0).t), d = a.d, rt = [-d[1], d[0]], pt = (o, q) => [j.p[0] + d[0] * o + rt[0] * q, j.p[1] + d[1] * o + rt[1] * q]; gap[e] = t + 2;
-        const full = j.kind === 'light' || j.kind === 'stop' || (j.kind === 'side' && a.g); if (!full || L < 34) return; const home = r.live && r.quiet, n = home ? 0 : Math.floor((r.w - 1) / 1.15); for (let q = 0; q < n; q++) paint(pt(t + 2.3, (q - (n - 1) / 2) * 1.15), d, 3, 0.55);
-        paint(pt(t + (home ? 2 : 5.1), -side * r.w / 4), rt, r.w / 2 - 0.9, 0.42); gap[e] = t + 6;
+      const gap = [0, 0], home = r.live && r.quiet; [[A, a0, 0], [B, a1, 1]].forEach(([j, a, e]) => {
+        if (!j || !a) return; const t = Math.max(corner(j, a, 1, 0).t, corner(j, a, -1, 0).t, 2), d = a.d, rt = [-d[1], d[0]], pt = (o, q) => [j.p[0] + d[0] * o + rt[0] * q, j.p[1] + d[1] * o + rt[1] * q]; gap[e] = t + 2;
+        const full = j.kind === 'light' || j.kind === 'stop' || (j.kind === 'side' && a.g); if (!full || L < 34 || a.inner) return; const n = home ? 0 : Math.floor((r.w - 1) / 1.15); for (let q = 0; q < n; q++) { const c = pt(t + 2.3, (q - (n - 1) / 2) * 1.15); if (clear(c[0], c[1], r, 0.2)) paint(c, d, 3, 0.55); }
+        gap[e] = t + 6; if (r.one && e === 0) { gap[e] = t + 4.6; return; } const c = pt(t + (home ? 2 : 5.1), r.one ? 0 : -side * r.w / 4); if (clear(c[0], c[1], r)) paint(c, rt, r.one ? r.w - 1 : r.w / 2 - 0.9, 0.42);
       });
-      if (r.w < 10 || (r.live && r.quiet)) continue; let done = 0; const lane = r.w >= 13 && !r.lvl ? r.w / 2 - 2.15 : 0;
-      for (let k = 0; k < seg.length; k++) { const [x, y, l] = seg[k]; for (let d = 1.5 - (done % 7.5); d < l; d += 7.5) { if (d < 0) continue; const q = done + d; if (q < gap[0] + 1.6 || q > L - gap[1] - 1.6) continue; paint([line[k][0] + x * d, line[k][1] + y * d], [x, y], 3, 0.15); }
-        if (lane) { const a = Math.max(0, gap[0] - done), b = Math.min(l, L - gap[1] - done); if (b - a > 1) for (const s of [-1, 1]) paint([line[k][0] + x * (a + b) / 2 - y * lane * s, line[k][1] + y * (a + b) / 2 + x * lane * s], [x, y], b - a, 0.11, 0.75); } done += l; }
+      if (r.w < 8 || home) continue;
+      // A line that bends with the road, from one distance along it to another.
+      const strip = (d0, d1, o, w, tone) => { let d = 0; for (let k = 0; k < seg.length; k++) { const l = seg[k][2], a = Math.max(d0, d), b = Math.min(d1, d + l); if (b - a > 0.02) { const at = q => { const f = (q - d) / l, n = [turn[k][0] + (turn[k + 1][0] - turn[k][0]) * f, turn[k][1] + (turn[k + 1][1] - turn[k][1]) * f], x = line[k][0] + (line[k + 1][0] - line[k][0]) * f, y = line[k][1] + (line[k + 1][1] - line[k][1]) * f; return [[x + n[0] * (o - w / 2), y + n[1] * (o - w / 2)], [x + n[0] * (o + w / 2), y + n[1] * (o + w / 2)]]; }, N = Math.max(1, Math.ceil((b - a) / 4)); for (let q = 0; q < N; q++) { const s0 = at(a + (b - a) * q / N), s1 = at(a + (b - a) * (q + 1) / N), mx = (s0[0][0] + s1[1][0]) / 2, mz = (s0[0][1] + s1[1][1]) / 2; if (clear(mx, mz, r)) tile(s0[0], s0[1], s1[1], s1[0], tone); } } d += l; } };
+      const from0 = gap[0] + 1.6, to = L - gap[1] - 1.6, dash = o => { for (let d = from0; d + 3 < to; d += 9) strip(d, d + 3, o, 0.14, 1); }, solid = (o, tone = 0.85) => strip(gap[0], L - gap[1], o, 0.12, tone), yellow = city.us ? 2 : 0, lw = r.lane, n = r.lanes;
+      if (r.one) { for (let q = 1; q < n; q++) dash((q - n / 2) * lw); if (r.median && !r.ring) { solid(r.median * (r.w / 2 - 0.4), 0.85 + yellow); solid(-r.median * (r.w / 2 - 0.4)); } else if (r.park) for (const s of [-1, 1]) solid(s * n * lw / 2, 0.75); }
+      else { if (city.us) { solid(0.13, 2.9); solid(-0.13, 2.9); } else dash(0); for (let q = 1; q < n; q++) for (const s of [-1, 1]) dash(s * q * lw); if (r.park) for (const s of [-1, 1]) solid(s * n * lw, 0.75); else if (n > 1) for (const s of [-1, 1]) solid(s * (r.w / 2 - 0.4)); }
     }
-  }
+  });
   // Taxiways: a yellow line down the middle and along the edges. Runways: white.
   const seen = p => len(sub(p, F)) < 1500; for (const r of city.runways || []) { const big = r.w > 40; r.pts.forEach((b, i) => { if (!i) return; const a = r.pts[i - 1]; if (!seen(a) && !seen(b)) return; const L = len(sub(b, a)); if (L < 0.5) return; const f = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], n = [-f[1], f[0]];
     if (!big) { paint(m, f, L + 0.4, 0.36, 1, 1); for (const s of [-1, 1]) for (const o of [0, 0.5]) paint([m[0] + n[0] * s * (r.w / 2 - 1 - o), m[1] + n[1] * s * (r.w / 2 - 1 - o)], f, L, 0.16, 0.6, 1); }

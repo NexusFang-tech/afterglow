@@ -16,7 +16,7 @@ export async function findPlace(text) {
   catch { const r = await get(`https://photon.komoot.io/api/?limit=1&q=${encodeURIComponent(text)}`), f = r.features?.[0]; if (f) { const a = f.properties; hit = { lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0], spot: a.street || a.name, city: a.city || a.county || a.name || text, cc: (a.countrycode || '').toLowerCase() }; } }
   if (!hit) throw new Error("Couldn't find that place. Try adding the city or country."); return named(hit);
 }
-const named = h => ({ lat: h.lat, lon: h.lon, name: h.city, label: [h.spot, h.city].filter((v, i, l) => v && l.indexOf(v) === i).join(', '), left: LEFT.has(h.cc) });
+const named = h => ({ lat: h.lat, lon: h.lon, name: h.city, label: [h.spot, h.city].filter((v, i, l) => v && l.indexOf(v) === i).join(', '), left: LEFT.has(h.cc), us: /^(us|ca|mx|pr)$/.test(h.cc || '') });
 
 export async function placeAt(lat, lon) {
   try { const p = await get(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=16&lat=${lat}&lon=${lon}`), a = p.address || {}; return named({ lat, lon, spot: a.neighbourhood || a.suburb || a.road, city: a.city || a.town || a.village || a.county || 'Here', cc: a.country_code }); } catch { return { lat, lon, name: 'Here', label: 'Your neighborhood' }; }
@@ -61,6 +61,11 @@ async function loadCity(place, reach) {
 const ROAD = { motorway: 22, trunk: 20, primary: 17, secondary: 15, tertiary: 13, minor: 10, busway: 9 };
 const area = p => p.reduce((a, q, i) => { const r = p[(i + 1) % p.length]; return a + q[0] * r[1] - r[0] * q[1]; }, 0) / 2;
 
+// Tiles overlap a little at their edges. Cut each line exactly at the seam, so
+// the next tile's piece starts where this one stops.
+const inTile = (p, E) => {
+  const out = []; let run = null; for (let i = 1; i < p.length; i++) { const [x, y] = p[i - 1], [X, Y] = p[i], dx = X - x, dy = Y - y; let a = 0, b = 1; for (const [d, o] of [[-dx, x], [dx, E - x], [-dy, y], [dy, E - y]]) { if (d === 0) { if (o < 0) a = 2; } else { const t = o / d; if (d < 0) a = Math.max(a, t); else b = Math.min(b, t); } } if (a >= b) { if (run) out.push(run); run = null; continue; } const s = [x + dx * a, y + dy * a], e = [x + dx * b, y + dy * b]; if (!run || a > 0) { if (run) out.push(run); run = [s]; } run.push(e); if (b < 1) { out.push(run); run = null; } } if (run) out.push(run); return out.filter(r => r.length > 1);
+};
 // The stretches of a line that are inside the loaded area.
 const inReach = (p, near) => { const out = []; let run = []; for (const q of p) { if (near(q)) run.push(q); else { if (run.length > 1) out.push(run); run = []; } } if (run.length > 1) out.push(run); return out; };
 
@@ -75,16 +80,16 @@ export function assemble(tiles, place, reach) {
       rings.forEach((p, i) => { const A = area(f.rings[i]); if (p.length < 3) return; if (A <= 0) { if (last && -A > 6) (last.holes ||= []).push(p); return; } last = null; const c = p.reduce((a, q) => [a[0] + q[0] / p.length, a[1] + q[1] / p.length], [0, 0]); if (!near(c)) return; const raw = f.rings[i], m = raw.reduce((a, q) => [a[0] + q[0] / raw.length, a[1] + q[1] / raw.length], [0, 0]); if (m[0] < 0 || m[1] < 0 || m[0] >= E || m[1] >= E) return;
         const size = Math.abs(area(p)); if (size < 14) return; const seed = Math.abs(Math.sin((c[0] + ++id) * 12.9898) * 43758.5453) % 1; let h = +f.tags.render_height || 0; const base = +f.tags.render_min_height || 0;
         const k = Math.floor(c[0] / 80) + ',' + Math.floor(c[1] / 80); if (!base) { cover.set(k, (cover.get(k) || 0) + size); if (Math.hypot(...c) < 600) built += size; }
-        last = { p, h: Math.min(h, 830), base, k, size, seed }; buildings.push(last); });
+        last = { p, h: Math.min(h, 830), base, k, size, seed, ...(raw.some(q => q[0] <= 0 || q[1] <= 0 || q[0] >= E || q[1] >= E) ? { cut: 1 } : {}) }; buildings.push(last); });
     });
-    go('transportation', (f, rings) => { if (f.type !== 2) return; const c = f.tags.class, w = ROAD[c]; if (!w || f.tags.brunnel === 'tunnel') return; for (const p of rings) for (const q of inReach(p, near)) roads.push({ name: '', w: f.tags.ramp ? 8 : w, pts: q, lvl: f.tags.brunnel === 'bridge' ? (+f.tags.layer || 1) : 0, ...(c === 'minor' ? { quiet: 1 } : {}), live: 1 }); });
+    go('transportation', (f, _, E) => { const rings = f.rings.flatMap(r => inTile(r, E)).map(r => r.map(pt(E))), way = +f.tags.oneway || 0; if (f.type !== 2) return; const c = f.tags.class, w = ROAD[c]; if (!w || f.tags.brunnel === 'tunnel') return; for (const p of rings) for (const q of inReach(p, near)) roads.push({ name: '', w: f.tags.ramp ? 8 : w, pts: way < 0 ? q.slice().reverse() : q, ...(way || f.tags.ramp ? { one: 1 } : {}), lvl: f.tags.brunnel === 'bridge' ? (+f.tags.layer || 1) : 0, ...(c === 'minor' ? { quiet: 1 } : {}), live: 1 }); });
     go('transportation_name', (f, rings) => { const nm = f.tags['name:latin'] || f.tags.name; if (nm && f.type === 2) for (const p of rings) names.push([nm, p]); });
     go('water', (f, rings) => { if (f.type === 3) for (const p of rings) if (p.some(q => Math.hypot(...q) < reach * 1.6)) water.push(p); });
     go('park', (f, rings) => { if (f.type === 3) for (const p of rings) if (p.some(near)) parks.push(p); });
     go('landcover', (f, rings) => { if (f.type === 3 && /grass|wood/.test(f.tags.class)) for (const p of rings) if (p.some(near)) (f.tags.class === 'wood' ? woods : parks).push(p); });
     go('aerodrome_label', f => { iata ||= f.tags.iata || ''; });
     go('poi', (f, rings) => { const c = f.tags.class, s = f.tags.subclass, nm = f.tags['name:latin'] || f.tags.name; if (!nm || !rings[0]) return; const bar = /^(bar|beer|pub)$/.test(c) || /bar|pub|nightclub|biergarten|music_venue/.test(s || ''); if (bar || /^(restaurant|cafe|fast_food|music|theatre|cinema|ice_cream)$/.test(c)) { const at = rings[0][0]; if (near(at) && !venues.some(v => v.name === nm)) venues.push({ name: nm, at, bar }); } });
-    go('aeroway', (f, rings) => { if (f.type === 3 && f.tags.class === 'apron') aprons.push(...rings); if (f.type === 2 && /runway|taxiway/.test(f.tags.class)) for (const p of rings) for (const q of inReach(p, near)) runways.push({ name: f.tags.class === 'runway' ? 'Runway' + (f.tags.ref ? ' ' + f.tags.ref : '') : 'Taxiway' + (f.tags.ref ? ' ' + f.tags.ref : ''), w: f.tags.class === 'runway' ? 45 : 22, pts: q }); });
+    go('aeroway', (f, all, E) => { const rings = f.type === 2 ? f.rings.flatMap(r => inTile(r, E)).map(r => r.map(pt(E))) : all; if (f.type === 3 && f.tags.class === 'apron') aprons.push(...rings); if (f.type === 2 && /runway|taxiway/.test(f.tags.class)) for (const p of rings) for (const q of inReach(p, near)) runways.push({ name: f.tags.class === 'runway' ? 'Runway' + (f.tags.ref ? ' ' + f.tags.ref : '') : 'Taxiway' + (f.tags.ref ? ' ' + f.tags.ref : ''), w: f.tags.class === 'runway' ? 45 : 22, pts: q }); });
   }
   // About 5 m is the map's way of saying nobody measured it. Guess from the size
   // and how tightly the block is packed: detached houses, or city buildings.

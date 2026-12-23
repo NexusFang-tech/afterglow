@@ -13,6 +13,7 @@ export function landMask(city, reach) {
   for (const b of city.buildings) if (!b.house && b.p.length) { x.strokeStyle = x.fillStyle = '#0f0'; x.lineJoin = 'round'; x.beginPath(); path(b.p); x.closePath(); x.lineWidth = apron(b) * 2 * k; x.stroke(); x.fill(); }
   fill(city.aprons, '#00f'); fill(city.water, '#00f'); line(city.roads, '#00f', r => r.w + (r.quiet ? 8 : 11)); line(city.runways || [], '#00f', r => r.w + 60);
   for (const b of city.buildings) { x.strokeStyle = x.fillStyle = '#00f'; x.beginPath(); path(b.p); x.closePath(); x.lineWidth = 6 * k; x.stroke(); x.fill(); }
+  if (city.amp) { const q = P(city.amp.at); x.fillStyle = '#00f'; x.beginPath(); x.arc(q[0], q[1], 88 * k, 0, 7); x.fill(); } for (const m of city.marks || []) if (m.foot?.length > 2) { x.strokeStyle = x.fillStyle = '#00f'; x.beginPath(); path(m.foot); x.closePath(); x.lineWidth = 6 * k; x.stroke(); x.fill(); }
   const d = x.getImageData(0, 0, N, N).data; return p => { const q = P(p), i = Math.floor(q[0]), j = Math.floor(q[1]); if (i < 0 || j < 0 || i >= N || j >= N) return 'out'; const o = (j * N + i) * 4; return d[o + 2] > 90 ? 'no' : d[o + 1] > 90 ? 'lot' : d[o] > 200 ? 'wood' : d[o] > 50 ? 'yard' : d[o] > 20 ? 'park' : 'no'; };
 }
 // Shops and offices sit in their own paving and parking.
@@ -32,8 +33,8 @@ export function woodland(city, reach, look, U) {
     fragmentShader: `precision highp float; varying vec2 vQ; varying vec3 vWorld; flat varying float vS; uniform float uSnow; ${FOG} float h1(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); } float ns(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y); }
       void main(){ float x=vQ.x, y=vQ.y, s=vS*91., n=ns(vec2(x*5.+s,y*9.+s*1.7))*.6+ns(vec2(x*13.+s,y*22.))*.4, body; float pine=step(.45,vS);
         if(pine>.5){ float t=(y-.34)/.66; body=t<0.?-1.:(1.-t)*.95*(.62+.38*abs(sin(t*16.+s)))-abs(x)+(n-.5)*.62; } else { vec2 q=(vec2(x,(y-.62)*2.3)); body=.82-length(q*vec2(1.,1.06))+(n-.5)*.62; }
-        float trunk=step(abs(x+sin(y*3.+s)*.02),pine>.5?.045:.05)*step(y,pine>.5?.7:.5); if(body<0.&&trunk<.5) discard;
-        vec3 leaf=mix(vec3(.010,.022,.016),vec3(.022,.03,.014),fract(s*3.7)), c=body<0.?vec3(.018,.014,.012):leaf*(.45+1.1*n)*(.55+.75*y); c+=uGlow*(.012+.05*smoothstep(.22,.0,body)*step(0.,body))*(.4+y); c=mix(c,vec3(.19,.22,.28)*(.5+.6*n),uSnow*.75*step(0.,body)*smoothstep(.4,.8,n+y*.3)); gl_FragColor=vec4(applyFog(c,vWorld),1.); }` })); m.frustumCulled = false; return m;
+        float trunk=step(abs(x+sin(y*3.+s)*.02),pine>.5?.045:.05)*step(y,pine>.5?.7:.5); float cover=max(trunk,smoothstep(-.5,.5,body/max(fwidth(body),.0001))); if(cover<.04) discard;
+        vec3 leaf=mix(vec3(.010,.022,.016),vec3(.022,.03,.014),fract(s*3.7)), c=body<0.?vec3(.018,.014,.012):leaf*(.45+1.1*n)*(.55+.75*y); c+=uGlow*(.012+.05*smoothstep(.22,.0,body)*step(0.,body))*(.4+y); c=mix(c,vec3(.19,.22,.28)*(.5+.6*n),uSnow*.75*step(0.,body)*smoothstep(.4,.8,n+y*.3)); gl_FragColor=vec4(applyFog(c,vWorld),cover); }`, alphaToCoverage: true })); m.frustumCulled = false; return m;
 }
 
 // Past the edge of a big city: more city, too far off to make out.

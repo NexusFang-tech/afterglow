@@ -3,6 +3,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { FOG } from './sky.js';
 import { light } from './net.js';
+import { roomAt, touch } from './survey.js';
 import { hash, dots, HUES } from './kit.js';
 
 // Collects boxes into one mesh. Colour's fourth number is how much it glows.
@@ -29,32 +30,33 @@ function walk(roads, step, start, fn) {
   for (const r of roads) { let left = start; for (let i = 1; i < r.pts.length; i++) { const a = r.pts[i - 1], b = r.pts[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.1) continue; const u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; let d = left; for (; d < L; d += step) fn([a[0] + u[0] * d, a[1] + u[1] * d], u, r); left = d - L; } }
 }
 
-export function furniture(city, net, beacons, U, addSign, pool, venues) {
-  const M = new Metal(), F = city.focus, lampAt = [], sig = [], S = city.left ? -1 : 1;
+export function furniture(city, net, beacons, U, addSign, pool, venues, sv) {
+  const posts = [], M = new Metal(), F = city.focus, lampAt = [], sig = [], S = city.left ? -1 : 1;
   const near = (() => { const g = new Map(); for (const j of net) { const k = Math.round(j.p[0] / 30) + ',' + Math.round(j.p[1] / 30); g.has(k) ? g.get(k).push(j) : g.set(k, [j]); } return (p, r) => { for (let x = -1; x < 2; x++) for (let z = -1; z < 2; z++) for (const j of g.get((Math.round(p[0] / 30) + x) + ',' + (Math.round(p[1] / 30) + z)) || []) if (dist(p, j.p) < r) return j; return null; }; })();
   let k = 0, spots = [];
   walk(city.roads, 27, 14, (p, u, r) => { const s = k++ % 2 ? 1 : -1; if (dist(p, F) < 760 && !near(p, 11)) spots.push([p, u, r, s, dist(p, F)]); });
   spots = spots.sort((a, b) => a[4] - b[4]).slice(0, 760);
   for (const [p, u, r, s] of spots) {
-    const n = [-u[1] * s, u[0] * s], e = r.w / 2 + 1.3, x = p[0] + n[0] * e, z = p[1] + n[1] * e;
-    M.box(x, 0.35, z, u, 0.16, 0.35, 0.16, DARK); M.box(x, 3.9, z, u, 0.075, 3.6, 0.075, DARK);
+    const n = [-u[1] * s, u[0] * s], e = r.w / 2 + (r.median === -s || r.median === s ? 0.9 : 1.3), x = p[0] + n[0] * e, z = p[1] + n[1] * e; if (r.median === s || r.lvl || sv.hit(x, z, 0.4) || sv.road(x, z, 0)) continue;
+    posts.push([x, z]); M.box(x, 0.35, z, u, 0.16, 0.35, 0.16, DARK); M.box(x, 3.9, z, u, 0.075, 3.6, 0.075, DARK);
     M.box(x - n[0] * 1.1, 7.45, z - n[1] * 1.1, n, 1.15, 0.05, 0.05, DARK); M.box(x - n[0] * 2.2, 7.42, z - n[1] * 2.2, n, 0.42, 0.07, 0.17, DARK);
     lampAt.push([x - n[0] * 2.2, 7.25, z - n[1] * 2.2]); if (lampAt.length < 420) pool(x - n[0] * 2, z - n[1] * 2, 7.5, hash(lampAt.length - 1) < 0.75 ? [0.075, 0.043, 0.018] : [0.035, 0.05, 0.062]);
   }
   const poles = net.filter(j => dist(j.p, F) < 620).sort((a, b) => dist(a.p, F) - dist(b.p, F)).slice(0, 110);
   for (const j of poles) for (const a of j.arms) {
+    if (a.out || a.inner) continue;
     const f = [-a.d[0], -a.d[1]], r = [-f[1] * S, f[0] * S], half = a.w / 2, other = Math.max(...j.arms.filter(q => q.g !== a.g).map(q => q.w), 10) / 2;
     if (j.kind === 'light') {
-      const px = j.p[0] + f[0] * (other + 2.4) + r[0] * (half + 1.6), pz = j.p[1] + f[1] * (other + 2.4) + r[1] * (half + 1.6), reach = half + 0.6;
-      M.box(px, 3.3, pz, r, 0.13, 3.3, 0.13, DARK); M.box(px - r[0] * reach / 2, 6.45, pz - r[1] * reach / 2, r, reach / 2, 0.07, 0.07, DARK);
+      const px = j.p[0] + f[0] * (other + 2.4) + r[0] * (half + 1.6), pz = j.p[1] + f[1] * (other + 2.4) + r[1] * (half + 1.6), reach = half + 0.6; if (sv.hit(px, pz, 0.3) || sv.road(px, pz, 0.2)) continue;
+      posts.push([px, pz]); M.box(px, 3.3, pz, r, 0.13, 3.3, 0.13, DARK); M.box(px - r[0] * reach / 2, 6.45, pz - r[1] * reach / 2, r, reach / 2, 0.07, 0.07, DARK);
       for (const at of [reach - 0.5, reach - half * 0.62]) {
         const x = px - r[0] * at, z = pz - r[1] * at; for (let s = 0; s < 3; s++) { const y = 6.36 - s * 0.41; M.box(x + f[0] * 0.06, y, z + f[1] * 0.06, r, 0.18, 0.19, 0.15, [0.3, 0.2, 0.02, 0.1]); M.box(x - f[0] * 0.27, y + 0.16, z - f[1] * 0.27, r, 0.16, 0.012, 0.13, [0.02, 0.02, 0.02, 0.3]); } M.box(x - f[0] * 0.14, 5.95, z - f[1] * 0.14, r, 0.27, 0.68, 0.005, [0.5, 0.34, 0.02, 0.22]); M.box(x - f[0] * 0.15, 5.95, z - f[1] * 0.15, r, 0.23, 0.64, 0.01, [0.01, 0.01, 0.01, 1]);
         for (let s = 0; s < 3; s++) sig.push([x - f[0] * 0.2, 6.36 - s * 0.41, z - f[1] * 0.2, j.off, a.g, s, -f[0], -f[1]]);
       }
       const cross = j.arms.find(q => q.g !== a.g && q.name); if (cross) addSign({ text: cross.name, x: px - r[0] * 1.9, y: 6.82, z: pz - r[1] * 1.9, face: [-f[0], -f[1]], h: 0.5, max: 3.4, color: [0.45, 1, 0.72], glow: 0.62, plain: true });
     } else if (j.kind === 'stop' || (j.kind === 'side' && a.g)) {
-      const x = j.p[0] - f[0] * (other + 2.2) + r[0] * (half + 1.1), z = j.p[1] - f[1] * (other + 2.2) + r[1] * (half + 1.1), b = [-f[0], -f[1]];
-      M.box(x, 1.4, z, r, 0.04, 1.4, 0.04, DARK); M.octagon(x + b[0] * 0.06, 2.55, z + b[1] * 0.06, b, 0.47, [0.9, 0.9, 0.9, 0.45]); M.octagon(x + b[0] * 0.08, 2.55, z + b[1] * 0.08, b, 0.42, [1, 0.03, 0.06, 0.6]);
+      const x = j.p[0] - f[0] * (other + 2.2) + r[0] * (half + 1.1), z = j.p[1] - f[1] * (other + 2.2) + r[1] * (half + 1.1), b = [-f[0], -f[1]]; if (sv.hit(x, z, 0.3) || sv.road(x, z, 0.2)) continue;
+      posts.push([x, z]); M.box(x, 1.4, z, r, 0.04, 1.4, 0.04, DARK); M.octagon(x + b[0] * 0.06, 2.55, z + b[1] * 0.06, b, 0.47, [0.9, 0.9, 0.9, 0.45]); M.octagon(x + b[0] * 0.08, 2.55, z + b[1] * 0.08, b, 0.42, [1, 0.03, 0.06, 0.6]);
       addSign({ text: 'STOP', x: x + b[0] * 0.11, y: 2.55, z: z + b[1] * 0.11, face: b, h: 0.36, max: 0.72, color: [1, 1, 1], glow: 0.8, plain: true });
     }
   }
@@ -64,7 +66,7 @@ export function furniture(city, net, beacons, U, addSign, pool, venues) {
   const n = lampAt.length, w = beacons.length / 3, p = dots(n + w + bulbs.length, U); bulbs.forEach((q, i) => { const j = n + w + i; p.a.position.setXYZ(j, ...q); p.a.aCol.setXYZW(j, 1, 0.66, 0.32, 0.85); p.a.aSize.setX(j, 0.62); });
   lampAt.forEach((q, i) => { p.a.position.setXYZ(i, ...q); hash(i) < 0.75 ? p.a.aCol.setXYZW(i, 1, 0.56, 0.22, 0.95) : p.a.aCol.setXYZW(i, 0.6, 0.85, 1, 0.9); p.a.aSize.setX(i, 2.6); });
   for (let i = 0; i < beacons.length / 3; i++) { p.a.position.setXYZ(n + i, beacons[i * 3], beacons[i * 3 + 1], beacons[i * 3 + 2]); p.a.aCol.setXYZW(n + i, 1, 0.08, 0.06, -1); p.a.aSize.setX(n + i, 5); }
-  return [M.mesh(U), p, signals(sig, U)];
+  const all = [M.mesh(U), p, signals(sig, U)]; all.posts = posts; return all;
 }
 
 function signals(list, U) {
@@ -78,11 +80,11 @@ function signals(list, U) {
 
 // People. Each is a flat cut-out drawn in the shader: walking, waiting outside
 // a bar, and under an umbrella when it rains.
-export function people(city, venues, U) {
+export function people(city, venues, U, sv) {
   const A = [], B = [], C = [], T = [], who = [], F = city.focus, put = (x, z, dx, dz, len, v, hue) => { const s = hash(A.length + 3); A.push(x, z, dx, dz); B.push(len, v, hash(A.length * 1.7) * 60, s); C.push(...hue); T.push(s); };
   for (const v of venues) if (A.length < 1200 && dist(v.at, F) < 650) { const n = v.bar ? 11 + Math.floor(hash(v.at[0]) * 8) : 5 + Math.floor(hash(v.at[1]) * 4), t = [-v.n[1], v.n[0]]; for (let i = 0; i < n; i++) { who.push([T.length, v, (i + 0.5) / n]); const a = (hash(i * 3 + v.at[0]) - 0.5) * 13, o = 1 + hash(i * 5 + v.at[1]) * 2.6; put(v.p[0] + t[0] * a + v.n[0] * o, v.p[1] + t[1] * a + v.n[1] * o, 0, 0, 0, 0, v.hue); } }
   const w = []; walk(city.roads, 31, 6, (p, u, r) => { const d = dist(p, F); if (d < 480 && r.w < 21) w.push([p, u, r, d + hash(p[0] + p[1]) * 200]); });
-  w.sort((a, b) => a[3] - b[3]).slice(0, 230).forEach(([p, u, r], i) => { const s = i % 2 ? 1 : -1, o = (r.w / 2 + (r.quiet ? 0.6 : city.simplified ? 2 : 1.2) + hash(i * 7) * (r.quiet ? 0.8 : 1.6)) * s; put(p[0] - u[1] * o, p[1] + u[0] * o, u[0], u[1], 26, (hash(i * 9) < 0.5 ? -1 : 1) * (0.9 + hash(i * 4) * 0.7), HUES[i % 5]); });
+  w.sort((a, b) => a[3] - b[3]).slice(0, 230).forEach(([p, u, r], i) => { const s = i % 2 ? 1 : -1, o = (r.w / 2 + (r.quiet ? 0.6 : city.simplified ? 2 : 1.2) + hash(i * 7) * (r.quiet ? 0.8 : 1.6)) * s, q = [p[0] - u[1] * o, p[1] + u[0] * o]; if (r.median === s || r.lvl || [0, 9, 18, 26].some(d => sv.hit(q[0] + u[0] * d, q[1] + u[1] * d, 0.3) || sv.road(q[0] + u[0] * d, q[1] + u[1] * d, 0.2))) return; put(q[0], q[1], u[0], u[1], 26, (hash(i * 9) < 0.5 ? -1 : 1) * (0.9 + hash(i * 4) * 0.7), HUES[i % 5]); });
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
   g.setAttribute('iA', new THREE.InstancedBufferAttribute(new Float32Array(A), 4)); g.setAttribute('iB', new THREE.InstancedBufferAttribute(new Float32Array(B), 4)); g.setAttribute('iC', new THREE.InstancedBufferAttribute(new Float32Array(C), 3)); g.instanceCount = A.length / 4; const iT = new THREE.InstancedBufferAttribute(new Float32Array(T), 1); g.setAttribute('iT', iT);
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: U, side: THREE.DoubleSide,
@@ -104,13 +106,14 @@ export function people(city, venues, U) {
 }
 
 // Parked cars on both sides, with gaps.
-export function parked(city, net, U, look) {
+export function parked(city, net, U, look, sv) {
   const at = [], F = city.focus, M = new THREE.Matrix4(); let k = 0;
-  walk(city.roads, 6.9, 3, (p, u, r) => { for (const s of [-1, 1]) { k++; if (r.w < 10 || r.w > 17 || at.length > 400 || hash(k * 3) > (r.quiet ? 0.34 : 0.52) || dist(p, F) > 340 || net.some(j => Math.hypot(j.p[0] - p[0], j.p[1] - p[1]) < 21)) continue; const o = (r.w / 2 - 0.85) * s, d = s * (city.left ? -1 : 1); at.push([p[0] - u[1] * o, p[1] + u[0] * o, u[0] * d, u[1] * d]); } });
+  const fits = (x, z, dx, dz, r) => !sv.car(x, z, dx, dz, 2.9, 1.05, 0.2) && ![-2.9, 0, 2.9].some(l => sv.road(x + dx * l, z + dz * l, -1, r)) && !at.some(a => Math.abs(a[0] - x) < 6.6 && Math.abs(a[1] - z) < 6.6 && touch([x, z, dx, dz], a));
+  walk(city.roads, 7.1, 3, (p, u, r) => { for (const s of [-1, 1]) { k++; if ((!r.quiet && !r.park) || r.ring || r.w < 8 || r.median || r.lvl || at.length > 400 || hash(k * 3) > (r.quiet ? 0.34 : 0.52) || dist(p, F) > 340 || net.some(j => Math.hypot(j.p[0] - p[0], j.p[1] - p[1]) < 21)) continue; const o = (r.w / 2 - 0.85) * s, d = r.one ? 1 : s * (city.left ? -1 : 1), q = [p[0] - u[1] * o, p[1] + u[0] * o]; if (fits(q[0], q[1], u[0], u[1], r)) at.push([...q, u[0] * d, u[1] * d]); } });
   // Cars in driveways, and rows of them outside the shops.
-  for (const [e, c, u, w, d] of city.drives || []) { const k = hash(e[0] * 3 + c[1]); if (at.length > 560 || k > 0.62 || d < w / 2 + 9 || dist(e, F) > 420) continue; const o = w / 2 + 5.2; at.push([e[0] + u[0] * o, e[1] + u[1] * o, u[0] * (k < 0.4 ? 1 : -1), u[1] * (k < 0.4 ? 1 : -1)]); }
-  if (city.kind === 'suburb' || city.kind === 'airport') for (const b of city.buildings) { if (b.house || b.far || at.length > 720 || dist(b.p[0], F) > 520) continue; b.p.forEach((a, i) => { const c = b.p[(i + 1) % b.p.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]); if (L < 24) return; const u = [(c[0] - a[0]) / L, (c[1] - a[1]) / L]; for (const s of [-1, 1]) for (const row of [12, 24]) for (let t = 2; t < L - 2; t += 2.9) { const p = [a[0] + u[0] * t - u[1] * s * row, a[1] + u[1] * t + u[0] * s * row]; if (at.length > 720 || hash(p[0] * 3 + p[1]) > 0.4 || look(p) !== 'lot') continue; const f = hash(p[0] + p[1] * 5) < 0.5 ? 1 : -1; at.push([p[0], p[1], -u[1] * f, u[0] * f]); } }); }
-  if (!at.length) return null; const f = fleet(at.map((_, i) => style(i + 900)), U, false); at.forEach(([x, z, dx, dz], i) => { M.set(dx, 0, -dz, x, 0, 1, 0, 0.5, dz, 0, dx, z, 0, 0, 0, 1); f.put(i, M); }); return f.mesh;
+  for (const [e, c, u, w, d] of city.drives || []) { const k = hash(e[0] * 3 + c[1]); if (at.length > 560 || k > 0.62 || d < w / 2 + 9 || dist(e, F) > 420) continue; const o = w / 2 + 5.2; if (!fits(e[0] + u[0] * o, e[1] + u[1] * o, u[0], u[1], null)) continue; at.push([e[0] + u[0] * o, e[1] + u[1] * o, u[0] * (k < 0.4 ? 1 : -1), u[1] * (k < 0.4 ? 1 : -1)]); }
+  if (city.kind === 'suburb' || city.kind === 'airport') for (const b of city.buildings) { if (b.house || b.far || at.length > 720 || dist(b.p[0], F) > 520) continue; b.p.forEach((a, i) => { const c = b.p[(i + 1) % b.p.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]); if (L < 24) return; const u = [(c[0] - a[0]) / L, (c[1] - a[1]) / L]; for (const s of [-1, 1]) for (const row of [12, 24]) for (let t = 2; t < L - 2; t += 2.9) { const p = [a[0] + u[0] * t - u[1] * s * row, a[1] + u[1] * t + u[0] * s * row]; if (at.length > 720 || hash(p[0] * 3 + p[1]) > 0.4 || look(p) !== 'lot' || !fits(p[0], p[1], -u[1], u[0], null)) continue; const f = hash(p[0] + p[1] * 5) < 0.5 ? 1 : -1; at.push([p[0], p[1], -u[1] * f, u[0] * f]); } }); }
+  if (!at.length) return null; const f = fleet(at.map((_, i) => style(i + 900)), U, false); at.forEach(([x, z, dx, dz], i) => { M.set(dx, 0, -dz, x, 0, 1, 0, 0.5, dz, 0, dx, z, 0, 0, 0, 1); f.put(i, M); }); f.done(); return f.mesh;
 }
 
 // Trees for the squares and quiet streets, with a few string lights left up.
@@ -191,28 +194,31 @@ function fleet(kinds, U, on) {
 }
 const style = i => { const r = hash(i * 31 + 5); return r < 0.42 ? 0 : r < 0.78 ? 1 : 2; };
 
+// The way a car points: swings gradually through each bend.
+const turnAt = (seg, s, t) => { const i = seg.indexOf(s), near = 4.5, a = seg[i - 1], b = seg[i + 1]; let x = s.ux, z = s.uz; if (a && t < near) { const k = 0.5 - t / near / 2; x += (a.ux - x) * k; z += (a.uz - z) * k; } if (b && s.l - t < near) { const k = 0.5 - (s.l - t) / near / 2; x += (b.ux - x) * k; z += (b.uz - z) * k; } const l = Math.hypot(x, z) || 1; return [x / l, z / l]; };
+
 // Cars keep right (or left), queue behind each other, wait at red lights and
 // pause at stop signs. One in seven has better things to do and flies.
 export class Traffic {
-  constructor(city, net, U) {
+  constructor(city, net, U, sv) {
     this.U = U; this.S = city.left ? -1 : 1; const F = city.focus;
     this.routes = city.roads.map(r => {
       const seg = []; let L = 0;
       for (let i = 1; i < r.pts.length; i++) { const a = r.pts[i - 1], b = r.pts[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.5) continue; seg.push({ a, ux: (b[0] - a[0]) / l, uz: (b[1] - a[1]) / l, l, at: L }); L += l; }
-      const mid = r.pts[r.pts.length >> 1]; return { seg, L, w: r.w, stops: [], keep: Math.min(...r.pts.map(p => dist(p, F)), dist(mid, F)) < 700 };
+      const mid = r.pts[r.pts.length >> 1]; return { seg, L, w: r.w, r, one: r.one, stops: [], keep: Math.min(...r.pts.map(p => dist(p, F)), dist(mid, F)) < 700 };
     }).filter(r => r.L > 60 && r.keep);
     for (const r of this.routes) for (const j of net) {
       if (!j.kind) continue; let best = null, bd = 13; for (const s of r.seg) { const t = Math.max(0, Math.min(s.l, (j.p[0] - s.a[0]) * s.ux + (j.p[1] - s.a[1]) * s.uz)), d = Math.hypot(s.a[0] + s.ux * t - j.p[0], s.a[1] + s.uz * t - j.p[1]); if (d < bd) { bd = d; best = { d: s.at + t, u: [s.ux, s.uz] }; } }
-      if (!best) continue; const arm = j.arms.slice().sort((a, b) => Math.abs(b.d[0] * best.u[0] + b.d[1] * best.u[1]) - Math.abs(a.d[0] * best.u[0] + a.d[1] * best.u[1]))[0]; if (j.kind === 'side' && !arm.g) continue;
+      if (!best) continue; const arm = j.arms.slice().sort((a, b) => Math.abs(b.d[0] * best.u[0] + b.d[1] * best.u[1]) - Math.abs(a.d[0] * best.u[0] + a.d[1] * best.u[1]))[0]; if ((j.kind === 'side' && !arm.g) || j.arms.every(q => q.inner || q.out || Math.abs(q.d[0] * best.u[0] + q.d[1] * best.u[1]) < 0.8)) continue;
       r.stops.push({ d: best.d, back: Math.max(5, ...j.arms.filter(q => q.g !== arm.g).map(q => q.w / 2)) + 8.6, off: j.off, g: arm.g, lit: j.kind === 'light' });
     }
     for (const r of this.routes) r.stops.sort((a, b) => a.d - b.d);
     const total = this.routes.reduce((s, r) => s + r.L * r.w, 0), len = this.routes.reduce((s, r) => s + r.L, 0); this.cars = []; this.max = this.routes.length ? Math.min(330, Math.round(len / 34)) : 0;
     for (let i = 0; i < this.max; i++) {
       let t = hash(i * 3 + 1) * total, r = this.routes[0]; for (const q of this.routes) { if ((t -= q.L * q.w) <= 0) { r = q; break; } } const fly = i % 7 === 6;
-      this.cars.push({ r, s: hash(i * 7) * r.L, dir: hash(i * 11) < 0.5 ? 1 : -1, v: (fly ? 22 : r.w > 20 ? 25 : r.w >= 17 ? 15 : 9) * (0.7 + hash(i * 13) * 0.6), now: 6, y: fly ? 46 + Math.floor(hash(i * 19) * 3) * 13 + hash(i * 23) * 7 : 0.5, lane: hash(i * 29) * 4, fly, wait: 0, past: null });
+      this.cars.push({ r, s: hash(i * 7) * r.L, dir: r.one || hash(i * 11) < 0.5 ? 1 : -1, v: (fly ? 22 : r.w > 20 ? 25 : r.w >= 17 ? 15 : 9) * (0.7 + hash(i * 13) * 0.6), now: 6, y: fly ? 46 + Math.floor(hash(i * 19) * 3) * 13 + hash(i * 23) * 7 : 0.5, lane: hash(i * 29) * 4, fly, wait: 0, past: null });
     }
-    this.lanes = new Map(); for (const c of this.cars) if (!c.fly) { const k = this.routes.indexOf(c.r) + (c.dir > 0 ? '+' : '-'); this.lanes.has(k) ? this.lanes.get(k).push(c) : this.lanes.set(k, [c]); }
+    this.lanes = new Map(); for (const c of this.cars) if (!c.fly) { const k = this.routes.indexOf(c.r) + (c.dir > 0 ? '+' : '-') + Math.floor(c.lane / 4.001 * (c.r.r.lanes || 1)); this.lanes.has(k) ? this.lanes.get(k).push(c) : this.lanes.set(k, [c]); }
     // Start them a car's length apart, and drop any that don't fit the street.
     for (const lane of this.lanes.values()) { const L = lane[0].r.L, fit = Math.floor(L / 11); lane.sort((a, b) => a.s - b.s); lane.forEach((c, i) => { if (i >= fit) { c.spare = true; return; } c.s = Math.min(Math.max(c.s, i ? lane[i - 1].s + 9.5 : 0), L - (Math.min(fit, lane.length) - i) * 9.5); }); }
     this.dots = dots(this.max * 2, U);
@@ -235,9 +241,9 @@ export class Traffic {
     this.drive(dt, n);
     this.cars.forEach((c, i) => {
       if (c.fly) { c.s += c.v * dt; if (c.s > c.r.L) c.s -= c.r.L; } const d = c.dir > 0 ? c.s : c.r.L - c.s;
-      const s = c.r.seg.find(q => d <= q.at + q.l) || c.r.seg[c.r.seg.length - 1], t = d - s.at, side = (c.fly ? 5.5 + c.lane : c.r.w * 0.24) * this.S, dx = s.ux * c.dir, dz = s.uz * c.dir, x = s.a[0] + s.ux * t - dz * side, z = s.a[1] + s.uz * t + dx * side, on = i < n && !c.spare, end = (eye.x - x) * dx + (eye.z - z) * dz > 0 ? 2.42 : -2.42;
+      const s = c.r.seg.find(q => d <= q.at + q.l) || c.r.seg[c.r.seg.length - 1], t = d - s.at, e = Math.min(d, c.r.L - d), room = roomAt(c.r.r, d), R = c.r.r, pickLane = Math.floor(c.lane / 4.001 * (R.lanes || 1)), half = R.one ? (pickLane + 0.5 - R.lanes / 2) * R.lane : R.lane ? (pickLane + 0.5) * R.lane : R.w * 0.24, want =  (c.fly ? Math.max(0, Math.min(5.5 + c.lane, room - 1.8)) : Math.sign(half) * Math.min(Math.abs(half), Math.max(0, room - 1.35))) * this.S, side = c.side = c.side === undefined ? want : c.side + (want - c.side) * Math.min(1, dt * 2.5), g = turnAt(c.r.seg, s, t), dx = g[0] * c.dir, dz = g[1] * c.dir, x = s.a[0] + s.ux * t - dz * side, z = s.a[1] + s.uz * t + dx * side, z0 = c.fly ? 1 : Math.max(0.02, Math.min(1, e / 5)), on = i < n && !c.spare && (c.fly || room > 1.5), end = (eye.x - x) * dx + (eye.z - z) * dz > 0 ? 2.42 : -2.42;
       for (let k = 0; k < 2; k++) { const o = (k ? 1 : -1) * 0.72, j = i * 2 + k; position.setXYZ(j, x - dz * o + dx * end, on ? c.y + 0.16 : -50, z + dx * o + dz * end); aDir.setXYZ(j, dx, 0, dz); aSize.setX(j, c.fly ? 1.7 : 1.25); aCol.setXYZW(j, 1, 1, 1, 1); }
-      this.m.set(dx, 0, -dz, x, 0, 1, 0, on ? c.y : -50, dz, 0, dx, z, 0, 0, 0, 1); this.fleet.put(i, this.m);
+      this.m.set(dx * z0, 0, -dz * z0, x, 0, z0, 0, on ? c.y : -50, dz * z0, 0, dx * z0, z, 0, 0, 0, 1); this.fleet.put(i, this.m);
     });
     position.needsUpdate = aDir.needsUpdate = aSize.needsUpdate = aCol.needsUpdate = true; this.fleet.done();
   }

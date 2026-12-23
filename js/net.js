@@ -29,13 +29,21 @@ export function junctions(roads) {
   for (const r of roads) for (const p of r.pts) if (count.get(key(p)) > 2) { let j = find(p); if (!j) { j = { p, arms: [] }; all.push(j); const k = Math.round(p[0] / 14) + ',' + Math.round(p[1] / 14); near.has(k) ? near.get(k).push(j) : near.set(k, [j]); } }
   for (const r of roads) r.pts.forEach((p, i) => {
     if (count.get(key(p)) < 3) return; const j = find(p); if (!j) return;
-    for (const s of [-1, 1]) { let q = null, e = null; for (let k = i + s; r.pts[k]; k += s) { const l = Math.hypot(r.pts[k][0] - j.p[0], r.pts[k][1] - j.p[1]); if (l > 16) { q = r.pts[k]; break; } if (l > 5) e = r.pts[k]; } q ||= e; if (!q) continue; const dx = q[0] - j.p[0], dz = q[1] - j.p[1], l = Math.hypot(dx, dz), d = [dx / l, dz / l]; if (!j.arms.some(a => a.d[0] * d[0] + a.d[1] * d[1] > 0.9)) j.arms.push({ d, w: r.w, name: r.name, live: r.live }); }
+    for (const s of [-1, 1]) { let q = null, e = null; for (let k = i + s; r.pts[k]; k += s) { const l = Math.hypot(r.pts[k][0] - j.p[0], r.pts[k][1] - j.p[1]); if (l > 16) { q = r.pts[k]; break; } if (l > 5) e = r.pts[k]; } q ||= e; if (!q) continue; const dx = q[0] - j.p[0], dz = q[1] - j.p[1], l = Math.hypot(dx, dz), d = [dx / l, dz / l]; if (!j.arms.some(a => a.d[0] * d[0] + a.d[1] * d[1] > 0.9)) j.arms.push({ d, w: r.w, name: r.name, live: r.live, r, out: r.one && s > 0, walk: r.walk }); }
   });
-  return all.filter(j => j.arms.length > 2).map((j, i) => {
+  const list = all.filter(j => j.arms.length > 2).map((j, i) => {
     // The main street is the widest one that carries straight on.
     const on = a => (j.arms.some(b => b !== a && a.d[0] * b.d[0] + a.d[1] * b.d[1] < -0.85) ? 1 : 0), main = j.arms.slice().sort((a, b) => b.w - a.w || on(b) - on(a))[0]; let cross = 0; for (const a of j.arms) { a.g = Math.abs(a.d[0] * main.d[0] + a.d[1] * main.d[1]) > 0.72 ? 0 : 1; if (a.g) cross = Math.max(cross, a.w); }
     j.main = main.w; j.cross = cross; j.kind = main.w >= 13 && cross >= 11 && main.w < 21 ? 'light' : main.w < 13 && main.w >= 9 ? (main.live && j.arms.length === 3 ? 'side' : 'stop') : main.w >= 13 && cross ? 'side' : ''; j.off = (Math.abs(j.p[0] * 0.031 + j.p[1] * 0.047 + i * 0.13) * 7) % 24; return j;
   });
+  for (const j of list) if (j.arms.some(a => a.r.ring)) { j.kind = 'yield'; j.arms.forEach(a => { a.inner = true; }); }
+  // Where divided roads meet, four crossings act as one: shared timing, and
+  // lights only on the way in, never in the middle.
+  const lights = list.filter(j => j.kind === 'light' || j.kind === 'side'), group = new Map(), root = j => { while (group.get(j) !== j) j = group.get(j); return j; }; lights.forEach(j => group.set(j, j));
+  for (const j of lights) for (const k of lights) if (j !== k && Math.abs(j.p[0] - k.p[0]) < 34 && Math.abs(j.p[1] - k.p[1]) < 34) { const l = Math.hypot(k.p[0] - j.p[0], k.p[1] - j.p[1]), a = l < 34 && j.arms.find(q => ((k.p[0] - j.p[0]) * q.d[0] + (k.p[1] - j.p[1]) * q.d[1]) / l > 0.93); if (a) { a.inner = true; group.set(root(j), root(k)); } }
+  const sets = new Map(); for (const j of lights) { const r = root(j); sets.has(r) ? sets.get(r).push(j) : sets.set(r, [j]); }
+  for (const s of sets.values()) { if (s.length < 2) continue; const lit = s.some(j => j.kind === 'light'), best = s.flatMap(j => j.arms).sort((a, b) => b.w - a.w)[0]; for (const j of s) { if (lit) { j.kind = 'light'; j.off = s[0].off; for (const a of j.arms) a.g = Math.abs(a.d[0] * best.d[0] + a.d[1] * best.d[1]) > 0.72 ? 0 : 1; } } }
+  return list;
 }
 
 // A 24 second cycle: green, yellow, a beat of all red, then the cross street.

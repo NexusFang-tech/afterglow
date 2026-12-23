@@ -6,6 +6,7 @@ import { HUES, hash, dots } from './kit.js';
 import { node, junctions } from './net.js';
 import { furniture, people, parked, trees, Traffic, Metal } from './street.js';
 import { paving } from './paving.js';
+import { Survey, tidy, mend, soften, measure } from './survey.js';
 import { landMask, woodland, outskirts, apron } from './nature.js';
 import { airport } from './airport.js';
 import { landmarkMesh, inside } from './landmarks.js';
@@ -52,7 +53,10 @@ void main(){
   float br=h1(id+3.7); br=.1+.62*br*br+.55*step(.93,br);
   // Blinds, a ceiling line and a bit of furniture, so rooms aren't flat cards.
   float blind=step(f.y,1.-.55*step(.6,h1(id+9.1))*h1(id+5.5)), room=(.45+.75*f.y)*(.35+.65*blind)*(1.-.35*smoothstep(.03,.0,abs(f.x-.5)));
-  room*=1.-.45*step(f.y,.42)*step(.5,h1(vec2(floor(g.x*3.),id.y)));
+  // Curtains drawn part way, a lamp somewhere, now and then someone at the glass.
+  float cu=h1(id+7.7)*.32, crisp=1.-smoothstep(.04,.16,max(w.x,w.y)); room*=mix(1.,.62+.38*smoothstep(lo.x+cu,lo.x+cu+.03,f.x)*smoothstep(hi.x-cu,hi.x-cu-.03,f.x),step(.4,h1(id+4.4)));
+  vec2 lp=(f-vec2(.25+.5*h1(id+6.1),.42))*vec2(bay,fh); room+=.5*exp(-dot(lp,lp)*5.)*step(.55,h1(id+2.9));
+  vec2 pp=(f-vec2(.3+.4*h1(id+8.3),.12))*vec2(bay,fh); float who=min(length((pp-vec2(0.,1.32))*vec2(1.,.85))-.13,max(abs(pp.x)-.24+.1*smoothstep(.7,1.2,pp.y),pp.y-1.16)); room*=1.-.8*smoothstep(.03,-.03,who)*step(.9,h1(id+1.9))*crisp;
   vec3 near=lamp*on*pane*room*br*1.05;
   vec2 cl=floor(g/vec2(5.,3.)); float cw=smoothstep(.5,.15,max(w.x/5.,w.y/3.)); vec3 avg=mix(vec3(.95,.62,.4),vec3(.55,.75,1.),step(.6,fract(seed*41.)))*mean*litMean*mix(.17,.02+.4*pow(h1(cl+seed*13.),2.2),cw);
   float body=step(mix(mix(5.,.55,home),.4,hall),v)*step(v,H-mix(1.2,.3,home))*mix(1.,step(1.2,u)*step(u,len-1.2),home); near*=mix(1.,1.7,home); if(hall>.5){ float flr=smoothstep(.06,.02,abs(fract(v/4.6)-.5)-.44), ppl=step(.7,h1(vec2(floor(u*1.3),floor(v/4.6))))*step(fract(v/4.6),.38); near=vec3(1.,.8,.56)*pane*(.13+.2*exp(-abs(fract(v/4.6)-.86)*9.)+.05*h1(id))*(1.-.5*flr)*(1.-.45*ppl)*1.5; litMean=.55; }
@@ -63,14 +67,18 @@ void main(){
   // Shopfronts and the glow that climbs up from the street.
   float shop=step(v,3.7)*step(.55,v), sid=floor(u/7.+seed*9.), sh=h1(vec2(sid,seed*51.));
   vec3 shopC=hue(floor(sh*5.)); float open=(1.-home)*(1.-hall)*step(.42,sh)*smoothstep(0.,.35,fract(u/7.+seed*9.))*smoothstep(1.,.65,fract(u/7.+seed*9.));
-  float su=fract(u/7.+seed*9.)*7., mull=smoothstep(.0,.05,abs(fract(su/1.75)-.5)*1.75-.04), shelf=.3+.45*smoothstep(3.8,2.2,v)+.5*h1(vec2(floor(su*7.),floor(v*3.)+sid))*step(v,2.3)*step(1.,v);
+  float su=fract(u/7.+seed*9.)*7., mull=smoothstep(.0,.05,abs(fract(su/1.75)-.5)*1.75-.04), px=fwidth(u)+fwidth(v), sharp=1.-smoothstep(.05,.3,px);
+  // Behind the glass: ceiling lights, a back wall, a display and a few customers.
+  float shelf=.34+.3*smoothstep(1.,3.6,v), pt=u/1.45+seed*3.; vec2 sp=vec2((fract(pt)-.5)*1.45,v-3.35); shelf+=.75*exp(-dot(sp,sp)*9.)+.16*exp(-sp.x*sp.x*2.6)*smoothstep(1.2,3.3,v);
+  float bar=smoothstep(.03,-.03,v-(1.02+.25*step(.5,fract(sh*9.)))); shelf*=1.-.42*bar; float row=step(.55,fract(sh*17.)); shelf*=1.-row*.3*sharp*smoothstep(.05,.02,abs(fract((v-1.3)/.52)-.5)*.52)*step(1.3,v)*step(v,2.9);
+  float cx=floor(u/1.3+seed*5.), cr=h1(vec2(cx,seed*77.)); vec2 cp=vec2((fract(u/1.3+seed*5.)-.5)*1.3+(cr-.5)*.5,v-.55); float body2=min(length(cp-vec2(0.,1.6))-.12,max(abs(cp.x)-.2-.05*smoothstep(1.4,1.1,cp.y),abs(cp.y-.72)-.72)); shelf*=1.-.78*smoothstep(.04,-.04,body2)*step(.72,cr)*sharp;
   col+=mix(vec3(1.,.7,.42),shopC,.5)*shop*open*mull*shelf*.62;
   col+=(1.-home)*(1.-hall)*(shopC*smoothstep(.09,.0,abs(v-4.25))*step(.42,sh)*1.7+shopC*exp(-abs(v-4.25)*1.6)*step(.42,sh)*.1);
   // A porch light by the front door.
   vec2 pl=vec2(u-len*.5,v-2.3); col+=home*step(.3,fract(seed*29.))*vec3(1.,.62,.32)*(exp(-dot(pl,pl)*.35)*.22+smoothstep(.16,.05,length(pl))*1.6)*step(len,13.);
   float side=sin(vWorld.x*.013+seed*3.)+cos(vWorld.z*.011-seed*2.);
   vec3 street=mix(uHue[0],mix(uHue[1],uHue[2],step(.6,fract(seed*23.))),smoothstep(-.6,.6,side));
-  float pil=.45+.55*smoothstep(.0,.12,abs(fract(u/3.6+seed)-.5)-.06)*smoothstep(.0,.08,abs(v-1.1)-.03)*(.8+.2*h1(floor(vec2(u*.8,v*1.2))));
+  float pil=.45+.55*smoothstep(.0,.12,abs(fract(u/3.6+seed)-.5)-.06)*smoothstep(.0,.08,abs(v-1.1)-.03);
   col+=(1.-home*.7)*street*(exp(-v/9.)*.036*mix(pil,1.,smoothstep(4.,7.,v))+exp(-v/40.)*.014);
   // It's December: some people string lights along the eaves.
   float xm=home*step(fract(seed*37.),.5), bulb=fract(u/.55)-.5; vec3 xc=fract(seed*71.)<.45?vec3(1.,.72,.36):hue(mod(floor(u/.55),5.)); float xd=length(vec2(bulb*.55,H-.12-v)); col+=xm*xc*(smoothstep(.13,.04,xd)*2.2*(1.-smoothstep(.2,.7,fwidth(u/.55)))+exp(-abs(H-.12-v)*2.6)*.16);
@@ -95,16 +103,18 @@ function buildingMesh(city, U) {
   city.buildings.forEach((b, i) => {
     const y0 = b.base || 0;
     let p = b.p; if (area(p) < 0) p = p.slice().reverse();
-    const s = hash(i + 1), tall = b.h > 45;
-    const neon = b.house ? -2 : b.hall ? -3 : b.far ? -1 : hash(i + 77) < (tall ? 0.42 : 0.12) ? Math.floor(hash(i + 5) * 5) : -1;
+    const id = b.look !== undefined ? Math.floor(b.look * 9999) : i; const s = hash(id + 1), tall = b.h > 45;
+    const neon = b.house ? -2 : b.hall ? -3 : b.far ? -1 : hash(id + 77) < (tall ? 0.42 : 0.12) ? Math.floor(hash(id + 5) * 5) : -1;
     const holes = (b.holes || []).map(q => area(q) > 0 ? q.slice().reverse() : q);
     for (const ring of [p, ...holes]) for (let k = 0; k < ring.length; k++) {
       const a = ring[k], c = ring[(k + 1) % ring.length], dx = c[0] - a[0], dz = c[1] - a[1], L = Math.hypot(dx, dz);
       if (L < 0.05) continue;
       const n = [dz / L, 0, -dx / L];
       const v = [[a, y0, 0], [c, b.h, L], [c, y0, L], [a, y0, 0], [a, b.h, 0], [c, b.h, L]];
-      for (const [q, y, u] of v) { pos.push(q[0], y, q[1]); nor.push(...n); wall.push(u, y, L, b.h); seed.push(s, neon, 0); }
+      const o = (i % 7) * 0.014; for (const [q, y, u] of v) { pos.push(q[0] - n[0] * o, y, q[1] - n[2] * o); nor.push(...n); wall.push(u, y, L, b.h); seed.push(s, neon, 0); }
     }
+    if (y0 > 2) { const V = q => q.map(v => new THREE.Vector2(v[0], v[1])), all = [p, ...holes].flat(); for (const t of THREE.ShapeUtils.triangulateShape(V(p), holes.map(V))) for (const k of t) { pos.push(all[k][0], y0, all[k][1]); nor.push(0, -1, 0); wall.push(0, b.h, 1, b.h); seed.push(s, -1, 1); } }
+    if (b.legs) p.forEach((a, k) => { const c = p[(k + 1) % p.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]), N = Math.max(1, Math.round(L / 9)); for (let q = 0; q < N; q++) { const x = a[0] + (c[0] - a[0]) * q / N, z = a[1] + (c[1] - a[1]) * q / N; if (city.sv.road(x, z, -0.5)) continue; const o = 0.35, R = [[x - o, z - o], [x + o, z - o], [x + o, z + o], [x - o, z + o]]; R.forEach((e, w) => { const f = R[(w + 1) % 4]; for (const v of [[e, 0], [f, y0], [f, 0], [e, 0], [e, y0], [f, y0]]) { pos.push(v[0][0], v[1], v[0][1]); nor.push(0, 0, 1); wall.push(0, 9, 1, 9); seed.push(s, -1, 1); } }); } });
     if (b.house && gable(p, b.h, s)) return;
     const V2 = q => q.map(v => new THREE.Vector2(v[0], v[1])), flat = [p, ...holes].flat();
     for (const t of THREE.ShapeUtils.triangulateShape(V2(p), holes.map(V2))) for (const k of [t[0], t[2], t[1]]) {
@@ -289,21 +299,23 @@ function driveways(city) {
 }
 
 export function buildCity(src, U, landmarks = []) {
+  if (!src.kind) src = { ...src, kind: 'city' };
   const F = src.focus, reach = src.reach || 900, near = p => Math.hypot(p[0] - F[0], p[1] - F[1]) < reach + 150;
-  const marks = landmarks.filter(l => Math.hypot(l.x - F[0], l.z - F[1]) < reach + 500), covered = p => marks.some(l => inside(p, l.foot, 1.5)) || (src.amp && Math.hypot(p[0] - src.amp.at[0], p[1] - src.amp.at[1]) < 58);
+  const marks = landmarks.filter(l => Math.hypot(l.x - F[0], l.z - F[1]) < reach + 500), covered = p => marks.some(l => inside(p, l.foot, 1.5)) || (src.amp && Math.hypot(p[0] - src.amp.at[0], p[1] - src.amp.at[1]) < 72);
   const mid = p => [p.reduce((a, q) => a + q[0], 0) / p.length, p.reduce((a, q) => a + q[1], 0) / p.length];
   // Where there's a real model, the plain block that stood in for it goes.
   const buildings = src.buildings.filter(b => { const m = mid(b.p); return near(m) && !covered(m) && !b.p.some(covered) && !marks.some(l => l.foot.some(q => inside(q, area(b.p) < 0 ? b.p.slice().reverse() : b.p, -1))); });
-  const roads = node(src.roads.filter(r => r.pts.some(near))), city = { ...src, buildings: buildings.concat(outskirts({ ...src, buildings }, reach)), roads }, net = junctions(roads);
+  const solid = tidy(buildings), S0 = new Survey(solid), fixed = mend(src.roads.filter(r => r.pts.some(near)).map(r => ({ ...r, lvl: r.lvl || 0 })), S0), sv = new Survey(solid); // again, now some buildings are lifted
+  const roads = measure(soften(node(fixed)), sv, src.simplified ? 4.8 : 3.2, src.kind); sv.setRoads(roads); const city = { ...src, marks, buildings: solid.concat(outskirts({ ...src, buildings: solid }, reach)), roads, sv }, net = junctions(roads);
   const wall = facades(city), venues = (src.venues || []).filter(v => near(v.at)).sort((a, b) => b.bar - a.bar).map((v, i) => { const w = wall(v.at); return w && { ...v, ...w, hue: HUES[Math.floor(hash(v.at[0] + v.at[1]) * 5)] }; }).filter(Boolean).slice(0, 90);
   if (city.kind === 'suburb') city.drives = driveways(city); const look = landMask(city, reach), M = new Metal(); let gate = null;
   const root = new THREE.Group(), S = new Signs(), { mesh, beacons } = buildingMesh(city, U); for (const l of marks) if (l.top > 60) beacons.push(l.x, l.top + 1.5, l.z);
-  putSigns(city, S, venues); const street = furniture(city, net, beacons, U, s => S.add(s), (...a) => S.pool(...a), venues), crowd = people(city, venues, U), onRoad = p => roads.some(r => r.pts.some((b, i) => { if (!i) return false; const a = r.pts[i - 1], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(a[0] + dx * t - p[0], a[1] + dz * t - p[1]) < r.w / 2 + (r.quiet ? 2.6 : 5.4); })), wood = trees(city, p => covered(p) || onRoad(p) || buildings.some(b => Math.abs(b.p[0][0] - p[0]) < 40 && Math.abs(b.p[0][1] - p[1]) < 40 && inside(p, area(b.p) < 0 ? b.p.slice().reverse() : b.p, 2)), U);
-  const flat = paving(city, net, U); root.add(...flat); const traffic = new Traffic(city, net, U), holo = hologram(city, U); root.add(mesh, ...street, crowd, ...traffic.body, traffic.dots, holo); if (wood) root.add(wood); const still = parked(city, net, U, look); if (still) root.add(...still);
+  putSigns(city, S, venues); const street = furniture(city, net, beacons, U, s => S.add(s), (...a) => S.pool(...a), venues, sv), crowd = people(city, venues, U, sv), onRoad = p => sv.road(p[0], p[1], -4.8), wood = trees(city, p => covered(p) || onRoad(p) || sv.hit(p[0], p[1], 2), U);
+  const flat = paving(city, net, U, sv); root.add(...flat); const traffic = new Traffic(city, net, U, sv), holo = hologram(city, U); root.add(mesh, ...street, crowd, ...traffic.body, traffic.dots, holo); if (wood) root.add(wood); const still = parked(city, net, U, look, sv); if (still) root.add(...still);
   const far = woodland(city, reach, look, U); if (far) root.add(far); if (city.kind === 'airport') { const port = airport(city, U, S, M); gate = port.gate; root.add(...port, M.mesh(U)); }
   if (marks.length) root.add(landmarkMesh(marks, U)); if (src.amp) root.add(...amphitheater(src.amp, U, s => S.add(s)));
   if (src.runways?.length) root.add(runwayLights(src.runways, F, U)); root.add(S.mesh(U));
-  return { root, flat, gate, runways: node((src.runways || []).map(r => ({ ...r, lvl: 0 }))), traffic, holo, crowd, venues, marks, roads, buildings, map: groundMap(city, reach), half: reach, dispose() { root.traverse(o => { o.geometry?.dispose(); o.material?.uniforms?.tSign?.value?.dispose(); o.material?.dispose?.(); }); this.map.dispose(); } };
+  return { root, flat, gate, posts: street.posts, parked: still, runways: node((src.runways || []).map(r => ({ ...r, lvl: 0 }))), traffic, holo, crowd, venues, marks, roads, buildings: solid, sv, mended: { buildings: buildings.length - solid.length, lifted: fixed.lifted, ended: fixed.ended }, map: groundMap(city, reach), half: reach, dispose() { root.traverse(o => { o.geometry?.dispose(); o.material?.uniforms?.tSign?.value?.dispose(); o.material?.dispose?.(); }); this.map.dispose(); } };
 }
 
 function runwayLights(list, F, U) {
