@@ -1,10 +1,12 @@
 // Builds the buildings, streets, signs, traffic and hologram for one city.
 import * as THREE from '../vendor/three.module.min.js';
 import { FOG } from './sky.js';
+import { amphitheater } from './amp.js';
+import { HUES, hash, dots } from './kit.js';
+import { node, junctions } from './net.js';
+import { furniture, people, parked, trees, Traffic } from './street.js';
+import { landmarkMesh, inside } from './landmarks.js';
 
-export const HUES = [[1.0, 0.16, 0.42], [0.08, 0.85, 0.95], [1.0, 0.55, 0.12], [0.25, 1.0, 0.62], [0.62, 0.35, 1.0]];
-// A proper integer hash. The usual sin() trick lined the traffic up in rows.
-const hash = n => { let h = Math.imul(Math.round(n * 8) + 0x9e3779b9 | 0, 0x85ebca6b); h = Math.imul(h ^ h >>> 13, 0xc2b2ae35); h = Math.imul(h ^ h >>> 16, 0x27d4eb2f); return ((h ^ h >>> 15) >>> 0) / 4294967296; };
 const area = p => p.reduce((a, q, i) => { const r = p[(i + 1) % p.length]; return a + q[0] * r[1] - r[0] * q[1]; }, 0) / 2;
 
 const WALL_V = /* glsl */`
@@ -23,6 +25,7 @@ vec3 hue(float i){ int k=int(i+.5); return k==0?uHue[0]:k==1?uHue[1]:k==2?uHue[2
 void main(){
   float seed=vSeed.x, u=vWall.x, v=vWall.y, len=vDim.x, H=vDim.y;
   vec3 toCam=normalize(cameraPosition-vWorld);
+  float home=step(vSeed.y,-1.5);
   vec3 base=mix(vec3(.011,.016,.024),vec3(.026,.022,.026),fract(seed*5.3));
   vec3 col=base;
   if(vSeed.z>.5){
@@ -30,9 +33,11 @@ void main(){
     gl_FragColor=vec4(applyFog(col,vWorld),1.); return;
   }
   float fh=mix(3.0,3.8,fract(seed*3.7)), bay=mix(1.2,2.5,fract(seed*7.1));
-  vec2 g=vec2(u/bay,(v-5.)/fh), id=floor(g), f=fract(g), w=fwidth(g);
+  if(home>.5){ fh=2.9; bay=2.7; }
+  vec2 g=vec2(u/bay,(v-mix(5.,.55,home))/fh), id=floor(g), f=fract(g), w=fwidth(g);
   float style=fract(seed*13.7);
   vec2 lo=style<.35?vec2(.22,.26):style<.7?vec2(.04,.34):vec2(.07,.09), hi=style<.35?vec2(.78,.84):style<.7?vec2(.96,.86):vec2(.93,.93);
+  if(home>.5){ lo=vec2(.3,.24); hi=vec2(.7,.8); }
   vec2 m2=smoothstep(lo-w,lo+w,f)*(1.-smoothstep(hi-w,hi+w,f));
   float pane=m2.x*m2.y, mean=(hi.x-lo.x)*(hi.y-lo.y), far=smoothstep(.3,.85,max(w.x,w.y));
   // People switch lights on and off one window at a time.
@@ -40,27 +45,33 @@ void main(){
   float litMean=clamp(uLit*mix(.3,1.25,fract(seed*17.)),0.,1.);
   float t=h1(id.yx+seed*7.);
   vec3 lamp=t<.62?vec3(1.,.62,.30):t<.88?vec3(.62,.82,1.):t<.95?vec3(1.,.22,.5):vec3(.1,.9,.95);
+  lamp=mix(lamp,vec3(1.,.6,.28),home*step(.12,h1(id+2.2)));
   float br=h1(id+3.7); br=.1+.62*br*br+.55*step(.93,br);
   // Blinds, a ceiling line and a bit of furniture, so rooms aren't flat cards.
   float blind=step(f.y,1.-.55*step(.6,h1(id+9.1))*h1(id+5.5)), room=(.45+.75*f.y)*(.35+.65*blind)*(1.-.35*smoothstep(.03,.0,abs(f.x-.5)));
   room*=1.-.45*step(f.y,.42)*step(.5,h1(vec2(floor(g.x*3.),id.y)));
   vec3 near=lamp*on*pane*room*br*1.05;
   vec2 cl=floor(g/vec2(5.,3.)); float cw=smoothstep(.5,.15,max(w.x/5.,w.y/3.)); vec3 avg=mix(vec3(.95,.62,.4),vec3(.55,.75,1.),step(.6,fract(seed*41.)))*mean*litMean*mix(.17,.02+.4*pow(h1(cl+seed*13.),2.2),cw);
-  float body=step(5.,v)*step(v,H-1.2);
+  float body=step(mix(5.,.55,home),v)*step(v,H-mix(1.2,.3,home))*mix(1.,step(1.2,u)*step(u,len-1.2),home); near*=mix(1.,1.7,home);
   col+=mix(near,avg,far)*body;
   // Dark glass catches the haze.
   float fres=pow(1.-max(dot(toCam,vN),0.),3.);
   col+=uGlow*(.05+.55*fres)*mix(pane,mean,far)*(1.-on*.7)*body;
   // Shopfronts and the glow that climbs up from the street.
   float shop=step(v,3.7)*step(.55,v), sid=floor(u/7.+seed*9.), sh=h1(vec2(sid,seed*51.));
-  vec3 shopC=hue(floor(sh*5.)); float open=step(.42,sh)*smoothstep(0.,.35,fract(u/7.+seed*9.))*smoothstep(1.,.65,fract(u/7.+seed*9.));
+  vec3 shopC=hue(floor(sh*5.)); float open=(1.-home)*step(.42,sh)*smoothstep(0.,.35,fract(u/7.+seed*9.))*smoothstep(1.,.65,fract(u/7.+seed*9.));
   float su=fract(u/7.+seed*9.)*7., mull=smoothstep(.0,.05,abs(fract(su/1.75)-.5)*1.75-.04), shelf=.3+.45*smoothstep(3.8,2.2,v)+.5*h1(vec2(floor(su*7.),floor(v*3.)+sid))*step(v,2.3)*step(1.,v);
   col+=mix(vec3(1.,.7,.42),shopC,.5)*shop*open*mull*shelf*.62;
-  col+=shopC*smoothstep(.09,.0,abs(v-4.25))*step(.42,sh)*1.7+shopC*exp(-abs(v-4.25)*1.6)*step(.42,sh)*.1;
+  col+=(1.-home)*(shopC*smoothstep(.09,.0,abs(v-4.25))*step(.42,sh)*1.7+shopC*exp(-abs(v-4.25)*1.6)*step(.42,sh)*.1);
+  // A porch light by the front door.
+  vec2 pl=vec2(u-len*.5,v-2.3); col+=home*step(.3,fract(seed*29.))*vec3(1.,.62,.32)*(exp(-dot(pl,pl)*.35)*.22+smoothstep(.16,.05,length(pl))*1.6)*step(len,13.);
   float side=sin(vWorld.x*.013+seed*3.)+cos(vWorld.z*.011-seed*2.);
   vec3 street=mix(uHue[0],mix(uHue[1],uHue[2],step(.6,fract(seed*23.))),smoothstep(-.6,.6,side));
   float pil=.45+.55*smoothstep(.0,.12,abs(fract(u/3.6+seed)-.5)-.06)*smoothstep(.0,.08,abs(v-1.1)-.03)*(.8+.2*h1(floor(vec2(u*.8,v*1.2))));
-  col+=street*(exp(-v/9.)*.06*mix(pil,1.,smoothstep(4.,7.,v))+exp(-v/40.)*.014);
+  col+=(1.-home*.7)*street*(exp(-v/9.)*.036*mix(pil,1.,smoothstep(4.,7.,v))+exp(-v/40.)*.014);
+  // Brick, block or panel, picked out by the street lamps.
+  float mat=fract(seed*61.); vec2 bk=mat<.6?vec2(u/.42,v/.15):vec2(u/1.9,v/.95); bk.x+=.5*mod(floor(bk.y),2.)*step(mat,.6); vec2 bf=fract(bk), bw=fwidth(bk); float nr=1.-smoothstep(.25,.8,max(bw.x,bw.y)); float joint=1.-min(smoothstep(0.,.08+bw.x,min(bf.x,1.-bf.x)),smoothstep(0.,.12+bw.y,min(bf.y,1.-bf.y))); vec3 stuff=mat<.36?vec3(.16,.065,.045):mat<.6?vec3(.13,.1,.075):mat<.8?vec3(.11,.11,.115):vec3(.085,.095,.11);
+  stuff*=mix(1.,(.72+.5*h1(floor(bk)))*(1.-.5*joint),nr); float lampX=.55+.45*cos((vWorld.x+vWorld.z)*.233); vec3 wash=vec3(1.,.62,.34)*exp(-max(v-3.,0.)/6.5)*(.3+.7*lampX); col+=stuff*wash*(1.-pane*body*(1.-far))*(1.-open*step(v,3.7))*.62;
   // Neon tubing on roughly one building in six.
   if(vSeed.y>=0.){
     vec3 n=hue(vSeed.y); float hum=.9+.1*sin(uTime*9.+seed*50.);
@@ -77,19 +88,22 @@ void main(){
 function buildingMesh(city, U) {
   const pos = [], nor = [], wall = [], seed = [], beacons = [];
   city.buildings.forEach((b, i) => {
+    const y0 = b.base || 0;
     let p = b.p; if (area(p) < 0) p = p.slice().reverse();
     const s = hash(i + 1), tall = b.h > 45;
-    const neon = hash(i + 77) < (tall ? 0.42 : 0.12) ? Math.floor(hash(i + 5) * 5) : -1;
-    for (let k = 0; k < p.length; k++) {
-      const a = p[k], c = p[(k + 1) % p.length], dx = c[0] - a[0], dz = c[1] - a[1], L = Math.hypot(dx, dz);
+    const neon = b.house ? -2 : hash(i + 77) < (tall ? 0.42 : 0.12) ? Math.floor(hash(i + 5) * 5) : -1;
+    const holes = (b.holes || []).map(q => area(q) > 0 ? q.slice().reverse() : q);
+    for (const ring of [p, ...holes]) for (let k = 0; k < ring.length; k++) {
+      const a = ring[k], c = ring[(k + 1) % ring.length], dx = c[0] - a[0], dz = c[1] - a[1], L = Math.hypot(dx, dz);
       if (L < 0.05) continue;
       const n = [dz / L, 0, -dx / L];
-      const v = [[a, 0, 0], [c, b.h, L], [c, 0, L], [a, 0, 0], [a, b.h, 0], [c, b.h, L]];
+      const v = [[a, y0, 0], [c, b.h, L], [c, y0, L], [a, y0, 0], [a, b.h, 0], [c, b.h, L]];
       for (const [q, y, u] of v) { pos.push(q[0], y, q[1]); nor.push(...n); wall.push(u, y, L, b.h); seed.push(s, neon, 0); }
     }
-    const shape = p.map(q => new THREE.Vector2(q[0], q[1]));
-    for (const t of THREE.ShapeUtils.triangulateShape(shape, [])) for (const k of [t[0], t[2], t[1]]) {
-      pos.push(p[k][0], b.h, p[k][1]); nor.push(0, 1, 0); wall.push(0, b.h, 1, b.h); seed.push(s, -1, 1);
+    if (b.house && gable(p, b.h, s)) return;
+    const V2 = q => q.map(v => new THREE.Vector2(v[0], v[1])), flat = [p, ...holes].flat();
+    for (const t of THREE.ShapeUtils.triangulateShape(V2(p), holes.map(V2))) for (const k of [t[0], t[2], t[1]]) {
+      pos.push(flat[k][0], b.h, flat[k][1]); nor.push(0, 1, 0); wall.push(0, b.h, 1, b.h); seed.push(s, -1, 1);
     }
     // Rooftop plant: a few plain boxes so roofs don't look like cut paper.
     const xs = p.map(q => q[0]), zs = p.map(q => q[1]), w = Math.max(...xs) - Math.min(...xs), d = Math.max(...zs) - Math.min(...zs), mx = (Math.max(...xs) + Math.min(...xs)) / 2, mz = (Math.max(...zs) + Math.min(...zs)) / 2;
@@ -102,6 +116,14 @@ function buildingMesh(city, U) {
     }
     if (b.h > 60) { const x = p.reduce((a, q) => a + q[0], 0) / p.length, z = p.reduce((a, q) => a + q[1], 0) / p.length; beacons.push(x, b.h + 1.5, z); }
   });
+  // A pitched roof along the longer side, with a small overhang.
+  function gable(p, h, s) {
+    let best = null; for (let k = 0; k < p.length; k++) { const a = p[k], c = p[(k + 1) % p.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]); if (!best || L > best.L) best = { L, u: [(c[0] - a[0]) / L, (c[1] - a[1]) / L] }; }
+    const u = best.u, w = [-u[1], u[0]], U0 = p.map(q => q[0] * u[0] + q[1] * u[1]), W0 = p.map(q => q[0] * w[0] + q[1] * w[1]), a = Math.min(...U0), b = Math.max(...U0), c = Math.min(...W0), d = Math.max(...W0); if (Math.abs(area(p)) < (b - a) * (d - c) * 0.6) return false;
+    const o = 0.45, m = (c + d) / 2, rise = Math.min(4.2, (d - c) * 0.42), P = (i, j, y) => [i * u[0] + j * w[0], y, i * u[1] + j * w[1]], put = (v, n) => { for (const q of v) { pos.push(...q); nor.push(...n); wall.push(0, h, 1, h); seed.push(s, -1, 1); } };
+    for (const [j, sg] of [[c - o, -1], [d + o, 1]]) { const e = P(a - o, j, h - 0.25), f = P(b + o, j, h - 0.25), g = P(b + o, m, h + rise), i = P(a - o, m, h + rise), k = Math.hypot(rise, m - c), n = [w[0] * sg * rise / k, (m - c) / k, w[1] * sg * rise / k]; put([e, f, g, e, g, i], n); }
+    for (const [i, sg] of [[a, -1], [b, 1]]) put([P(i, c, h), P(i, d, h), P(i, m, h + rise)], [u[0] * sg, 0, u[1] * sg]); return true;
+  }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
@@ -121,154 +143,101 @@ function groundMap(city, half) {
   x.fillStyle = '#000'; x.fillRect(0, 0, N, N);
   x.globalCompositeOperation = 'lighter';
   x.fillStyle = 'rgb(0,0,255)';
-  for (const r of city.parks || []) { const a = P([r[0], r[1]]), b = P([r[2], r[3]]); x.fillRect(a[0] + 9 * k, a[1] + 9 * k, b[0] - a[0] - 18 * k, b[1] - a[1] - 18 * k); }
+  for (const r of city.parks || []) { x.beginPath(); r.forEach((p, i) => { const q = P(p); i ? x.lineTo(...q) : x.moveTo(...q); }); x.fill(); }
+  const fill = (list, c) => { x.globalCompositeOperation = 'source-over'; x.fillStyle = c; x.beginPath(); for (const r of list || []) { r.forEach((p, i) => { const q = P(p); i ? x.lineTo(...q) : x.moveTo(...q); }); x.closePath(); } x.fill('evenodd'); };
+  fill(city.water, 'rgb(255,0,255)');
+  x.globalCompositeOperation = 'source-over'; x.fillStyle = 'rgb(0,0,235)'; for (const b of city.buildings) if (b.house) { const q = P(b.p[0]); x.beginPath(); x.arc(q[0], q[1], 17 * k, 0, 7); x.fill(); }
   const path = r => { x.beginPath(); r.pts.forEach((p, i) => { const q = P(p); i ? x.lineTo(...q) : x.moveTo(...q); }); };
-  x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = 'rgb(255,0,0)';
+  x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = '#000'; for (const r of city.roads) { path(r); x.lineWidth = (r.w + (r.quiet ? 5 : 9)) * k; x.stroke(); } x.strokeStyle = 'rgb(255,0,0)';
   for (const r of city.roads) { path(r); x.lineWidth = r.w * k; x.stroke(); }
-  x.strokeStyle = 'rgb(0,200,0)'; x.lineCap = 'butt';
-  for (const r of city.roads) { path(r); x.lineWidth = Math.max(1, 0.35 * k); x.setLineDash([3 * k, 5 * k]); x.stroke(); }
+  x.globalCompositeOperation = 'lighter'; x.strokeStyle = 'rgb(0,200,0)'; x.lineCap = 'butt';
+  for (const r of city.roads) { if (r.w < 9) continue; path(r); x.lineWidth = Math.max(1, 0.35 * k); x.setLineDash([3 * k, 5 * k]); x.stroke(); }
+  x.strokeStyle = 'rgb(255,0,0)'; x.setLineDash([]); for (const r of city.runways || []) { path(r); x.lineWidth = r.w * k; x.stroke(); }
+  x.strokeStyle = 'rgb(0,220,0)'; for (const r of city.runways || []) { if (r.w < 30) continue; path(r); x.lineWidth = 1.2 * k; x.setLineDash([30 * k, 20 * k]); x.stroke(); }
   const t = new THREE.CanvasTexture(c); t.flipY = false; t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter;
   return t;
 }
 
-const SIGNS = ['NOODLES', 'OPEN LATE', 'HOTEL', 'PAWN', 'COFFEE', 'VINYL', 'TATTOO', 'DINER', 'KARAOKE', 'RADIO', 'BAR', 'LOANS', 'RAMEN', 'OAK CITY', '24 HRS', 'REPAIR'];
-function signAtlas() {
-  const c = document.createElement('canvas'); c.width = c.height = 1024; const x = c.getContext('2d');
-  x.fillStyle = '#000'; x.fillRect(0, 0, 1024, 1024); x.textAlign = 'center'; x.textBaseline = 'middle';
-  SIGNS.forEach((t, i) => {
-    const cx = (i % 2) * 512 + 256, cy = Math.floor(i / 2) * 128 + 64;
-    let size = 78; x.font = `800 ${size}px Inter, sans-serif`;
-    while (x.measureText(t).width > 420) x.font = `800 ${--size}px Inter, sans-serif`;
-    x.shadowColor = '#fff'; x.shadowBlur = 16; x.strokeStyle = '#fff'; x.lineWidth = 3.2; x.strokeText(t, cx, cy + 4);
-    x.shadowBlur = 5; x.lineWidth = 2.4; x.strokeText(t, cx, cy + 4);
-    if (i % 3 === 0) { x.lineWidth = 4; x.strokeRect(cx - 236, cy - 52, 472, 104); }
-    x.shadowBlur = 0;
-  });
-  const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
+const SIGNS = ['NOODLES', 'OPEN LATE', 'HOTEL', 'PAWN', 'COFFEE', 'VINYL', 'TATTOO', 'DINER', 'KARAOKE', 'RADIO', 'LOANS', 'RAMEN', '24 HRS', 'REPAIR', 'BOOKS', 'LAUNDRY'];
+
+// One texture holds every word in town. Text is added as signs ask for it.
+class Atlas {
+  constructor() { this.c = document.createElement('canvas'); this.c.width = this.c.height = 2048; this.x = this.c.getContext('2d'); this.x.fillStyle = '#000'; this.x.fillRect(0, 0, 2048, 2048); this.x.textAlign = 'center'; this.x.textBaseline = 'middle'; this.at = new Map(); this.px = 260; this.py = 0; this.row = 132; const g = this.x.createRadialGradient(64, 64, 0, 64, 64, 63); for (let i = 0; i <= 8; i++) { const k = i / 8, v = Math.round(255 * (1 - k) ** 2.2); g.addColorStop(k, `rgb(${v},${v},${v})`); } this.x.fillStyle = g; this.x.fillRect(0, 0, 128, 128); this.x.fillStyle = '#fff'; this.x.fillRect(134, 4, 120, 120); }
+  word(text, plain, wrap) {
+    const k = text + '|' + plain + wrap; if (this.at.has(k)) return this.at.get(k); const x = this.x, size = plain ? 40 : wrap ? 52 : 62; x.font = `800 ${size}px Inter, "Noto Sans", sans-serif`;
+    let lines = [text]; if (wrap && x.measureText(text).width > 200) { const w = text.split(' '); lines = ['']; for (const q of w) { const l = lines[lines.length - 1]; if (l && x.measureText(l + ' ' + q).width > 250) lines.push(q); else lines[lines.length - 1] = l ? l + ' ' + q : q; } lines = lines.slice(0, 3); }
+    const w = Math.min(1000, Math.ceil(Math.max(...lines.map(l => x.measureText(l).width)) + (plain ? 20 : 48))), h = Math.ceil(lines.length * size * 1.06 + (plain ? 14 : 36));
+    if (this.px + w > 2048) { this.px = 0; this.py += this.row + 4; this.row = 0; } if (this.py + h > 2048) return null;
+    const X = this.px, Y = this.py; this.px += w + 4; this.row = Math.max(this.row, h); x.save(); x.beginPath(); x.rect(X, Y, w, h); x.clip();
+    lines.forEach((l, i) => { const cy = Y + h / 2 + (i - (lines.length - 1) / 2) * size * 1.06 + size * 0.05; if (plain) { x.fillStyle = '#fff'; x.fillText(l, X + w / 2, cy); } else if (wrap) { x.shadowColor = '#fff'; x.shadowBlur = 7; x.fillStyle = '#c8c8c8'; x.fillText(l, X + w / 2, cy); x.shadowBlur = 0; } else { x.shadowColor = '#fff'; x.shadowBlur = 14; x.strokeStyle = '#fff'; x.lineWidth = 2.8; x.strokeText(l, X + w / 2, cy); x.shadowBlur = 4; x.strokeText(l, X + w / 2, cy); x.shadowBlur = 0; } });
+    if (wrap) { x.strokeStyle = '#fff'; x.lineWidth = 5; x.shadowColor = '#fff'; x.shadowBlur = 8; x.strokeRect(X + 8, Y + 8, w - 16, h - 16); x.shadowBlur = 0; } x.restore();
+    const o = { u0: X / 2048, u1: (X + w) / 2048, v0: 1 - (Y + h) / 2048, v1: 1 - Y / 2048, a: w / h }; this.at.set(k, o); return o;
+  }
 }
 
-function signs(city, U) {
-  const pos = [], uv = [], col = [], ph = [], idx = [];
-  const roadPts = city.roads.flatMap(r => r.pts.slice(1).map((p, i) => [r.pts[i], p, r.w]));
-  const nearRoad = (x, z) => roadPts.some(([a, b, w]) => {
-    const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
-    return Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z) < w / 2 + 11;
-  });
-  let n = 0;
-  const mid = b => Math.hypot(b.p[0][0] - city.focus[0], b.p[0][1] - city.focus[1]);
-  city.buildings.slice().sort((a, b) => mid(a) - mid(b)).forEach((b, i) => {
-    if (b.h < 9 || n > 620) return;
-    let p = b.p; if (area(p) < 0) p = p.slice().reverse();
+class Signs {
+  constructor() { this.t = new Atlas(); this.p = []; this.uv = []; this.c = []; this.ph = []; this.i = []; }
+  quad(q, w, turn, color, ph) { const o = this.p.length / 3; q.forEach(v => this.p.push(...v)); const c = [[w.u0, w.v0], [w.u1, w.v0], [w.u1, w.v1], [w.u0, w.v1]]; for (let k = 0; k < 4; k++) { this.uv.push(...c[(k + turn) % 4]); this.c.push(...color); this.ph.push(ph); } this.i.push(o, o + 1, o + 2, o, o + 2, o + 3); }
+  // A pool of light on the pavement, and a plain glowing tube.
+  pool(x, z, r, c) { const s = 2048; this.quad([[x - r, 0.07, z + r], [x + r, 0.07, z + r], [x + r, 0.07, z - r], [x - r, 0.07, z - r]], { u0: 0, u1: 128 / s, v0: 1 - 128 / s, v1: 1 }, 0, c, 0); }
+  tube(a, b, h, c) { const s = 2048; this.quad([a, b, [b[0], b[1] + h, b[2]], [a[0], a[1] + h, a[2]]], { u0: 150 / s, u1: 240 / s, v0: 1 - 110 / s, v1: 1 - 20 / s }, 0, c, 0); }
+  // A flat sign facing `face`, reading the right way round from the front.
+  add({ text, x, y, z, face, h, max = 99, color, glow = 1, plain = false, wrap = false, both = false, ph = 0.2 }) {
+    const w = this.t.word(text, plain, wrap); if (!w) return 0; let W = h * w.a, H = h; if (W > max) { H *= max / W; W = max; } const c = color.map(v => v * glow);
+    for (const s of both ? [1, -1] : [1]) { const f = [face[0] * s, face[1] * s], r = [f[1], -f[0]], P = (i, j) => [x + r[0] * W / 2 * i + f[0] * 0.03, y + H / 2 * j, z + r[1] * W / 2 * i + f[1] * 0.03]; this.quad([P(-1, -1), P(1, -1), P(1, 1), P(-1, 1)], w, 0, c, ph); } return W;
+  }
+  // A tall sign with its word running up it, readable from both sides.
+  blade(text, x, z, y, face, h, out, color, ph) { const w = this.t.word(text, false, false); if (!w) return; const W = h / w.a; for (const s of [1, -1]) { const f = [face[0] * s, face[1] * s], r = [f[1], -f[0]], cx = x + out[0] * (0.4 + W / 2) + f[0] * 0.03, cz = z + out[1] * (0.4 + W / 2) + f[1] * 0.03, P = (i, j) => [cx + r[0] * W / 2 * i, y + h / 2 * j, cz + r[1] * W / 2 * i]; this.quad([P(1, -1), P(1, 1), P(-1, 1), P(-1, -1)], w, 0, color, ph); } }
+  mesh(U) {
+    const g = new THREE.BufferGeometry(), t = new THREE.CanvasTexture(this.t.c); t.anisotropy = 4; g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setAttribute('aPh', new THREE.Float32BufferAttribute(this.ph, 1)); g.setIndex(this.i);
+    const m = new THREE.ShaderMaterial({
+      uniforms: { ...U, tSign: { value: t } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+      vertexShader: `attribute vec3 color; attribute float aPh; varying vec3 vC; varying vec2 vUv; varying float vP; varying vec3 vWorld; void main(){ vC=color; vUv=uv; vP=aPh; vWorld=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`,
+      fragmentShader: `precision highp float; varying vec3 vC; varying vec2 vUv; varying float vP; varying vec3 vWorld; uniform sampler2D tSign; uniform float uTime; ${FOG}
+        void main(){ float a=texture2D(tSign,vUv).r; float bad=step(.9,vP), fl=mix(1.,step(.35,fract(sin(floor(uTime*13.+vP*90.))*431.7)),bad*step(.55,fract(uTime*.21+vP)));
+        vec3 c=mix(vC,vec3(max(vC.r,max(vC.g,vC.b))),smoothstep(.75,1.,a)*.55)*a*2.1*fl; float d=length(cameraPosition-vWorld); gl_FragColor=vec4(c*exp(-d*uFog*.8),1.); }`,
+    });
+    const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 2; return mesh;
+  }
+}
+
+// Find the wall a venue's front door is on: look from the street towards it.
+function facades(city) {
+  const cell = 40, G = new Map(), R = []; city.buildings.forEach(b => { if (b.base > 3) return; let p = b.p; if (area(p) < 0) p = p.slice().reverse(); p.forEach((a, k) => { const c = p[(k + 1) % p.length], key = Math.round((a[0] + c[0]) / 2 / cell) + ',' + Math.round((a[1] + c[1]) / 2 / cell); G.has(key) || G.set(key, []); G.get(key).push([a, c, b]); }); });
+  for (const r of city.roads) for (let i = 1; i < r.pts.length; i++) R.push([r.pts[i - 1], r.pts[i], r.w]);
+  return at => {
+    let q = null, qd = 70; for (const [a, b, w] of R) { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((at[0] - a[0]) * dx + (at[1] - a[1]) * dz) / (dx * dx + dz * dz || 1))), p = [a[0] + dx * t, a[1] + dz * t], d = Math.hypot(p[0] - at[0], p[1] - at[1]) - w * 0.3; if (d < qd) { qd = d; q = p; } } if (!q) return null;
+    const dx = at[0] - q[0], dz = at[1] - q[1], D = Math.hypot(dx, dz) || 1, ux = dx / D, uz = dz / D; let hit = null, best = D + 28;
+    for (let x = -2; x < 3; x++) for (let z = -2; z < 3; z++) for (const [a, c, b] of G.get((Math.round(at[0] / cell) + x) + ',' + (Math.round(at[1] / cell) + z)) || []) { const ex = c[0] - a[0], ez = c[1] - a[1], det = ux * ez - uz * ex; if (Math.abs(det) < 1e-6) continue; const t = ((a[0] - q[0]) * ez - (a[1] - q[1]) * ex) / det, m = ((a[0] - q[0]) * uz - (a[1] - q[1]) * ux) / det; if (t > 3 && t < best && m > 0 && m < 1) { const L = Math.hypot(ex, ez), n = [ez / L, -ex / L]; if (n[0] * ux + n[1] * uz > -0.3) continue; best = t; hit = { p: [q[0] + ux * t, q[1] + uz * t], n, h: b.h, L, a, c }; } }
+    return hit;
+  };
+}
+
+function putSigns(city, S, venues) {
+  const roadPts = city.roads.flatMap(r => r.pts.slice(1).map((p, i) => [r.pts[i], p, r.w])), F = city.focus, taken = [];
+  for (const v of venues) {
+    let y = v.h > 7.5 ? 5.1 : 4.3; while (taken.some(t => Math.hypot(t[0] - v.p[0], t[1] - v.p[1]) < 5 && Math.abs(t[2] - y) < 1.6)) y += 1.75; if (y > Math.max(8, v.h + 1)) continue; taken.push([...v.p, y]);
+    const side = [-v.n[1], v.n[0]], W = S.t.word(v.name, false, true); if (!W) break; const h = 2, w = Math.min(4.2, h * W.a), hw = v.bar ? 4.4 : 2.6, k = v.bar ? 1 : 0.5;
+    const e = i => [v.p[0] + v.n[0] * 0.3 - side[0] * i, 3.9, v.p[1] + v.n[1] * 0.3 - side[1] * i]; S.tube(e(-hw), e(hw), 0.12, v.hue); S.pool(v.p[0] + v.n[0] * 3, v.p[1] + v.n[1] * 3, 9, v.hue.map(c => c * 0.34 * k)); S.pool(v.p[0] + v.n[0] * 1.6, v.p[1] + v.n[1] * 1.6, 5, [0.3 * k, 0.17 * k, 0.08 * k]);
+    S.add({ text: v.name, x: v.p[0] + v.n[0] * (0.5 + w / 2), y, z: v.p[1] + v.n[1] * (0.5 + w / 2), face: side, h, max: 4.2, color: v.hue, glow: v.bar ? 0.85 : 0.65, wrap: true, both: true, ph: hash(v.p[0]) * 0.95 });
+  }
+  const nearRoad = (x, z) => roadPts.some(([a, b, w]) => { const dx = b[0] - a[0], dz = b[1] - a[1]; if (Math.min(a[0], b[0]) - 30 > x || Math.max(a[0], b[0]) + 30 < x || Math.min(a[1], b[1]) - 30 > z || Math.max(a[1], b[1]) + 30 < z) return false; const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z) < w / 2 + 11; });
+  let n = 0; const mid = b => Math.hypot(b.p[0][0] - F[0], b.p[0][1] - F[1]);
+  city.buildings.filter(b => !b.house && b.h >= 9 && !(b.base > 0) && mid(b) < 560).sort((a, b) => mid(a) - mid(b)).forEach((b, i) => {
+    if (n > 420) return; let p = b.p; if (area(p) < 0) p = p.slice().reverse();
     p.forEach((a, k) => {
-      const c = p[(k + 1) % p.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]), r = hash(i * 17 + k * 3 + 2);
-      if (L < 9 || r > 0.5) return;
-      const ux = (c[0] - a[0]) / L, uz = (c[1] - a[1]) / L, nx = uz, nz = -ux, at = L * (0.25 + hash(i + k) * 0.5);
-      const cx = a[0] + ux * at, cz = a[1] + uz * at;
-      if (!nearRoad(cx + nx * 4, cz + nz * 4)) return;
-      const blade = r < 0.27, cell = Math.floor(hash(i * 3 + k) * SIGNS.length), h = HUES[Math.floor(hash(i + k * 9 + 4) * 5)];
-      const long = blade ? 5 + hash(i) * Math.min(9, b.h * 0.4) : Math.min(L * 0.7, 6 + hash(i) * 7), short = long / 4;
-      const y = Math.min(b.h - long / 2 - 1, blade ? 5.5 + long / 2 : 6.2 + hash(k + i) * Math.min(14, b.h - 9));
-      const q = [];
-      if (blade) for (const [s, t] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) q.push([cx + nx * (0.5 + short / 2 + t * short / 2), y - s * long / 2, cz + nz * (0.5 + short / 2 + t * short / 2)]);
-      else for (const [s, t] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) q.push([cx + nx * 0.4 - ux * s * long / 2, y + t * short / 2, cz + nz * 0.4 - uz * s * long / 2]);
-      const u0 = (cell % 2) / 2, v1 = 1 - Math.floor(cell / 2) / 8, v0 = v1 - 1 / 8, o = pos.length / 3;
-      q.forEach(v => pos.push(...v)); uv.push(u0, v0, u0 + 0.5, v0, u0 + 0.5, v1, u0, v1);
-      for (let j = 0; j < 4; j++) { col.push(...h); ph.push(hash(i * 5 + k)); }
-      idx.push(o, o + 1, o + 2, o, o + 2, o + 3); n++;
+      const c = p[(k + 1) % p.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]), r = hash(i * 17 + k * 3 + 2); if (L < 9 || r > 0.42) return;
+      const u = [(c[0] - a[0]) / L, (c[1] - a[1]) / L], o = [u[1], -u[0]], at = L * (0.25 + hash(i + k) * 0.5), x = a[0] + u[0] * at, z = a[1] + u[1] * at; if (!nearRoad(x + o[0] * 4, z + o[1] * 4) || taken.some(t => Math.hypot(t[0] - x, t[1] - z) < 9)) return;
+      const hue = HUES[Math.floor(hash(i + k * 9 + 4) * 5)], word = SIGNS[Math.floor(hash(i * 3 + k) * SIGNS.length)], ph = hash(i * 5 + k);
+      if (r < 0.24) { const h = 4.5 + hash(i) * Math.min(8, b.h * 0.4); S.blade(word, x, z, Math.min(b.h - h / 2 - 1, 5.5 + h / 2), u, h, o, hue, ph); } else S.add({ text: word, x: x + o[0] * 0.35, y: 6 + hash(k + i) * Math.min(12, b.h - 9), z: z + o[1] * 0.35, face: o, h: 1.5 + hash(i) * 1.4, max: L * 0.7, color: hue, ph }); n++;
     });
   });
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('aPh', new THREE.Float32BufferAttribute(ph, 1)); g.setIndex(idx);
-  const m = new THREE.ShaderMaterial({
-    uniforms: { ...U, tSign: { value: signAtlas() } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-    vertexShader: `attribute vec3 color; attribute float aPh; varying vec3 vC; varying vec2 vUv; varying float vP; varying vec3 vWorld; void main(){ vC=color; vUv=uv; vP=aPh; vWorld=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`,
-    fragmentShader: `precision highp float; varying vec3 vC; varying vec2 vUv; varying float vP; varying vec3 vWorld; uniform sampler2D tSign; uniform float uTime; ${FOG}
-      void main(){ float a=texture2D(tSign,vUv).r; float bad=step(.9,vP), fl=mix(1.,step(.35,fract(sin(floor(uTime*13.+vP*90.))*431.7)),bad*step(.55,fract(uTime*.21+vP)));
-      vec3 c=mix(vC,vec3(1.),smoothstep(.75,1.,a)*.55)*a*2.1*fl; float d=length(cameraPosition-vWorld); gl_FragColor=vec4(c*exp(-d*uFog*.8),1.); }`,
-  });
-  const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 2; return mesh;
-}
-
-// Round lights that keep their size at any distance: lamps, cars, beacons.
-const DOT_V = `attribute vec4 aCol; attribute vec3 aDir; attribute float aSize; varying vec4 vCol; varying float vFog; uniform float uPx,uTime,uFog;
-void main(){ vec4 p=viewMatrix*vec4(position,1.); vec3 to=normalize(cameraPosition-position); float d=-p.z;
-  vCol=aCol; if(dot(aDir,aDir)>.5){ float f=dot(aDir,to); vCol=mix(vec4(1.,.07,.05,.85),vec4(1.,.93,.82,1.),smoothstep(-.12,.12,f)); vCol.a*=.35+.65*abs(f); }
-  if(aCol.a<0.){ vCol.a=pow(.5+.5*sin(uTime*2.4+position.x),6.)*1.4; }
-  vFog=exp(-length(cameraPosition-position)*uFog*.75);
-  gl_Position=projectionMatrix*p; gl_PointSize=clamp(aSize*uPx/d,1.5,uPx*.09); }`;
-const DOT_F = `precision highp float; varying vec4 vCol; varying float vFog; void main(){ float r=length(gl_PointCoord-.5)*2.; float core=smoothstep(.34,.12,r), halo=pow(max(0.,1.-r),2.6)*.34; gl_FragColor=vec4(vCol.rgb*vCol.a*(core*2.2+halo)*vFog,1.); }`;
-export function dots(n, U) {
-  const g = new THREE.BufferGeometry(), mk = (k, s) => { const a = new THREE.BufferAttribute(new Float32Array(n * s), s); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); return a; };
-  const o = { position: mk('position', 3), aCol: mk('aCol', 4), aDir: mk('aDir', 3), aSize: mk('aSize', 1) };
-  const m = new THREE.ShaderMaterial({ uniforms: U, vertexShader: DOT_V, fragmentShader: DOT_F, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-  const p = new THREE.Points(g, m); p.frustumCulled = false; p.renderOrder = 3; return Object.assign(p, { a: o });
-}
-
-function lamps(city, beacons, U) {
-  const list = [];
-  for (const r of city.roads) for (let i = 1; i < r.pts.length; i++) {
-    const [a, b] = [r.pts[i - 1], r.pts[i]], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 6) continue;
-    const ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L;
-    for (let d = 14, k = 0; d < L - 8 && list.length < 900; d += 27, k++) { const s = k % 2 ? 1 : -1, o = r.w / 2 + 1.2; list.push([a[0] + ux * d - uz * o * s, 7.2, a[1] + uz * d + ux * o * s]); }
-  }
-  const n = list.length, p = dots(n + beacons.length / 3, U);
-  list.forEach((q, i) => { p.a.position.setXYZ(i, ...q); hash(i) < 0.75 ? p.a.aCol.setXYZW(i, 1, 0.56, 0.22, 0.95) : p.a.aCol.setXYZW(i, 0.6, 0.85, 1, 0.9); p.a.aSize.setX(i, 2.6); });
-  for (let i = 0; i < beacons.length / 3; i++) { p.a.position.setXYZ(n + i, beacons[i * 3], beacons[i * 3 + 1], beacons[i * 3 + 2]); p.a.aCol.setXYZW(n + i, 1, 0.08, 0.06, -1); p.a.aSize.setX(n + i, 5); }
-  return p;
-}
-
-// A low wedge with a cabin, in 24 triangles.
-function carShape() {
-  const a = new THREE.BoxGeometry(4.3, 0.62, 1.82), b = new THREE.BoxGeometry(2.3, 0.5, 1.6); b.translate(-0.25, 0.61, 0);
-  for (const [g, y, k, z] of [[a, 0.3, 0.97, 0.94], [b, 0.8, 0.62, 0.8]]) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) > y) { p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * z); } }
-  const g = new THREE.BufferGeometry(), A = a.toNonIndexed(), B = b.toNonIndexed();
-  for (const k of ['position']) g.setAttribute(k, new THREE.Float32BufferAttribute([...A.attributes[k].array, ...B.attributes[k].array], 3));
-  g.computeVertexNormals(); return g;
-}
-
-// Cars follow the streets. A few lanes of traffic fly the same routes higher up.
-class Traffic {
-  constructor(city, U) {
-    this.routes = city.roads.map(r => {
-      const seg = []; let L = 0;
-      for (let i = 1; i < r.pts.length; i++) { const a = r.pts[i - 1], b = r.pts[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.5) continue; seg.push({ a, ux: (b[0] - a[0]) / l, uz: (b[1] - a[1]) / l, l, at: L }); L += l; }
-      return { seg, L, w: r.w };
-    }).filter(r => r.L > 60);
-    const total = this.routes.reduce((s, r) => s + r.L, 0);
-    this.cars = []; this.max = Math.min(300, Math.round(total / 38));
-    for (let i = 0; i < this.max; i++) {
-      let t = hash(i * 3 + 1) * total, r = this.routes[0]; for (const q of this.routes) { if ((t -= q.L) <= 0) { r = q; break; } }
-      const fly = i % 6 === 5;
-      this.cars.push({ r, d: hash(i * 7) * r.L, dir: hash(i * 11) < 0.5 ? 1 : -1, v: (fly ? 22 : 8) * (0.7 + hash(i * 13) * 0.6), y: fly ? 46 + Math.floor(hash(i * 19) * 3) * 13 + hash(i * 23) * 7 : 0.5, lane: hash(i * 29) * 4, fly });
-    }
-    this.dots = dots(this.max * 2, U);
-    this.body = new THREE.InstancedMesh(carShape(), new THREE.ShaderMaterial({ uniforms: U, vertexShader: 'varying vec3 vWorld,vL,vN; varying float vId; void main(){ vec4 w=instanceMatrix*vec4(position,1.); vWorld=w.xyz; vL=position; vN=mat3(instanceMatrix)*normal; vId=float(gl_InstanceID); gl_Position=projectionMatrix*viewMatrix*w; }',
-      fragmentShader: `precision highp float; varying vec3 vWorld,vL,vN; varying float vId; ${FOG} void main(){ vec3 n=normalize(vN), v=normalize(cameraPosition-vWorld); float f=pow(1.-max(dot(n,v),0.),3.), glass=step(.42,vL.y)*step(vL.y,.86);
-        vec3 paint=mix(vec3(.02,.024,.03),vec3(.05,.02,.024),step(.7,fract(vId*.37))); vec3 c=paint*(1.-glass)+uGlow*(.05*max(n.y,0.)+.3*f+.05*glass); float bar=step(.12,vL.y)*step(vL.y,.27);
-        c+=vec3(1.4,.06,.05)*bar*step(vL.x,-2.12)+vec3(1.3,1.2,1.05)*bar*step(2.12,vL.x)*step(.45,abs(vL.z)); gl_FragColor=vec4(applyFog(c,vWorld),1.); }` }), this.max);
-    this.body.frustumCulled = false; this.m = new THREE.Matrix4();
-  }
-  update(dt, level) {
-    const n = Math.round(this.max * level), { position, aDir, aSize, aCol } = this.dots.a;
-    this.cars.forEach((c, i) => {
-      c.d += c.v * c.dir * dt; if (c.d > c.r.L) c.d -= c.r.L; if (c.d < 0) c.d += c.r.L;
-      const s = c.r.seg.find(q => c.d <= q.at + q.l) || c.r.seg[c.r.seg.length - 1], t = c.d - s.at, side = c.fly ? 5.5 + c.lane : c.r.w * 0.24;
-      const dx = s.ux * c.dir, dz = s.uz * c.dir, x = s.a[0] + s.ux * t - dz * side, z = s.a[1] + s.uz * t + dx * side, on = i < n;
-      for (let k = 0; k < 2; k++) {
-        const o = (k ? 1 : -1) * 0.72, j = i * 2 + k;
-        position.setXYZ(j, x - dz * o, on ? c.y + 0.2 : -50, z + dx * o); aDir.setXYZ(j, dx, 0, dz); aSize.setX(j, c.fly ? 1.7 : 1.25); aCol.setXYZW(j, 1, 1, 1, 1);
-      }
-      this.m.set(dx, 0, -dz, x, 0, 1, 0, on ? c.y : -50, dz, 0, dx, z, 0, 0, 0, 1); this.body.setMatrixAt(i, this.m);
-    });
-    position.needsUpdate = aDir.needsUpdate = aSize.needsUpdate = aCol.needsUpdate = this.body.instanceMatrix.needsUpdate = true;
-  }
 }
 
 // Raleigh is the City of Oaks, so its hologram is one. Every city gets its name.
 function hologram(city, U) {
   const g = new THREE.Group(), oak = city.name === 'Raleigh', top = oak ? 96 : Math.max(...city.buildings.filter(b => Math.hypot(b.p[0][0], b.p[0][1]) < 120).map(b => b.h), 30) + 45;
-  g.position.set(0, top, 0);
+  g.position.set(city.holo?.[0] || 0, top, city.holo?.[1] || 0);
   const uniforms = { ...U, uTop: { value: top } };
   if (oak) {
     const pts = []; let s = 7; const R = () => ((s = (s * 48271) % 2147483647) / 2147483647);
@@ -300,9 +269,23 @@ function hologram(city, U) {
   g.userData.ring = ring; return g;
 }
 
-export function buildCity(city, U) {
-  const root = new THREE.Group(), { mesh, beacons } = buildingMesh(city, U), half = 900;
-  const traffic = new Traffic(city, U), holo = hologram(city, U);
-  root.add(mesh, signs(city, U), lamps(city, beacons, U), traffic.body, traffic.dots, holo);
-  return { root, traffic, holo, map: groundMap(city, half), half, dispose() { root.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); }); this.map.dispose(); } };
+export function buildCity(src, U, landmarks = []) {
+  const F = src.focus, reach = src.reach || 900, near = p => Math.hypot(p[0] - F[0], p[1] - F[1]) < reach + 150;
+  const marks = landmarks.filter(l => Math.hypot(l.x - F[0], l.z - F[1]) < reach + 500), covered = p => marks.some(l => inside(p, l.foot, 1.5)) || (src.amp && Math.hypot(p[0] - src.amp.at[0], p[1] - src.amp.at[1]) < 58);
+  const mid = p => [p.reduce((a, q) => a + q[0], 0) / p.length, p.reduce((a, q) => a + q[1], 0) / p.length];
+  // Where there's a real model, the plain block that stood in for it goes.
+  const buildings = src.buildings.filter(b => { const m = mid(b.p); return near(m) && !covered(m) && !b.p.some(covered) && !marks.some(l => l.foot.some(q => inside(q, area(b.p) < 0 ? b.p.slice().reverse() : b.p, -1))); });
+  const roads = node(src.roads.filter(r => r.pts.some(near))), city = { ...src, buildings, roads }, net = junctions(roads);
+  const wall = facades(city), venues = (src.venues || []).filter(v => near(v.at)).sort((a, b) => b.bar - a.bar).map((v, i) => { const w = wall(v.at); return w && { ...v, ...w, hue: HUES[Math.floor(hash(v.at[0] + v.at[1]) * 5)] }; }).filter(Boolean).slice(0, 90);
+  const root = new THREE.Group(), S = new Signs(), { mesh, beacons } = buildingMesh(city, U); for (const l of marks) if (l.top > 60) beacons.push(l.x, l.top + 1.5, l.z);
+  putSigns(city, S, venues); const street = furniture(city, net, beacons, U, s => S.add(s), (...a) => S.pool(...a), venues), crowd = people(city, venues, U), wood = trees(city, p => covered(p) || buildings.some(b => Math.abs(b.p[0][0] - p[0]) < 40 && Math.abs(b.p[0][1] - p[1]) < 40 && inside(p, area(b.p) < 0 ? b.p.slice().reverse() : b.p, 2)), U);
+  const traffic = new Traffic(city, net, U), holo = hologram(city, U); root.add(mesh, ...street, crowd, traffic.body, traffic.dots, holo); if (wood) root.add(wood); const still = parked(city, net, U); if (still) root.add(still);
+  if (marks.length) root.add(landmarkMesh(marks, U)); if (src.amp) root.add(...amphitheater(src.amp, U, s => S.add(s)));
+  if (src.runways?.length) root.add(runwayLights(src.runways, F, U)); root.add(S.mesh(U));
+  return { root, traffic, holo, crowd, venues, marks, roads, buildings, map: groundMap(city, reach), half: reach, dispose() { root.traverse(o => { o.geometry?.dispose(); o.material?.uniforms?.tSign?.value?.dispose(); o.material?.dispose?.(); }); this.map.dispose(); } };
+}
+
+function runwayLights(list, F, U) {
+  const at = []; for (const r of list) for (let i = 1; i < r.pts.length; i++) { const a = r.pts[i - 1], b = r.pts[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / (L || 1), (b[1] - a[1]) / (L || 1)]; for (let d = 0; d < L; d += r.w > 30 ? 30 : 24) for (const s of [-1, 1]) at.push([a[0] + u[0] * d - u[1] * s * r.w / 2, a[1] + u[1] * d + u[0] * s * r.w / 2, r.w > 30]); }
+  const p = dots(Math.min(at.length, 2400), U); at.slice(0, 2400).forEach(([x, z, big], i) => { p.a.position.setXYZ(i, x, 0.5, z); big ? p.a.aCol.setXYZW(i, 1, 0.9, 0.7, 0.9) : p.a.aCol.setXYZW(i, 0.12, 0.35, 1, 1); p.a.aSize.setX(i, 1.3); }); return p;
 }

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Afterglow</title>
-<meta name="claude:search" content="Afterglow drifts through downtown Raleigh as a rainy neon city at night, with a generated soundtrack that follows the weather, the hour, traffic and planes overhead. People watch, listen, drag to look around, change the weather and switch between street, rooftop and skyline views. It looks like a wet cyberpunk film scene. Also known as an ambient city, a 3D night drive or a generative music visualizer.">
+<meta name="claude:search" content="Afterglow drifts through downtown Raleigh as a rainy neon city at night, past the State Capitol, the Glenwood South bars, the convention center and Oakwood, with a generated soundtrack that follows the weather, the hour, traffic and planes overhead. People watch, listen, drag to look around, change the weather and switch between street, rooftop and skyline views. It looks like a wet cyberpunk film scene. Also known as an ambient city, a 3D night drive or a generative music visualizer.">
 <meta name="description" content="Your city as a rainy neon night, with a soundtrack made from what it's doing right now.">
 <meta name="theme-color" content="#071219">
 <link rel="stylesheet" href="css/app.css">
@@ -12,18 +12,18 @@
 <body>
 <canvas id="view" aria-label="A slow drift through a neon city at night. Drag to look around."></canvas>
 
-<div id="now"><span id="time"></span><div><span id="place"></span>. <span id="sky"></span></div><div id="street"></div></div>
+<div id="now"><span id="time"></span><div><span id="place"></span>. <span id="sky"></span></div><div id="street"></div><div id="over"></div></div>
 
 <dl id="mix" hidden>
   <dt>Traffic</dt><dd><i id="m-traffic"></i></dd>
   <dt>Weather</dt><dd><i id="m-rain"></i></dd>
   <dt>Windows</dt><dd><i id="m-windows"></i></dd>
-  <dt>Planes</dt><dd><i id="m-planes"></i></dd>
+  <dt>Aircraft</dt><dd><i id="m-planes"></i></dd>
 </dl>
 
 <section id="intro">
   <h1>Afterglow</h1>
-  <p>Downtown Raleigh after dark, drifting past in the rain. The music is made live from the weather, the hour, the traffic and the planes overhead.</p>
+  <p>Downtown Raleigh after dark, from the Capitol to Glenwood South. The music is made live from the weather, the hour, the traffic, the bars you pass and what flies over.</p>
   <div class="row"><button class="go" id="go">Start with sound</button><button id="quiet">Start muted</button></div>
   <small>Best with headphones. On iPhone, turn silent mode off.</small>
 </section>
@@ -31,19 +31,26 @@
 <nav id="bar" aria-label="Scene controls" inert>
   <div class="set" role="group" aria-label="View"><button data-mode="street" aria-pressed="true">Street</button><button data-mode="above" aria-pressed="false">Above</button><button data-mode="skyline" aria-pressed="false">Skyline</button></div>
   <div class="set" role="group" aria-label="Weather"><button data-mood="live">Live</button><button data-mood="clear">Clear</button><button data-mood="rain">Rain</button><button data-mood="storm">Storm</button><button data-mood="fog">Fog</button><button data-mood="snow">Snow</button></div>
-  <div class="set last"><button id="where">City</button><button id="mute" aria-pressed="false">Sound off</button></div>
+  <div class="set last"><button id="where">Places</button><button id="mute" aria-pressed="false">Sound off</button></div>
 </nav>
 
 <dialog id="find" aria-labelledby="fh">
-  <h2 id="fh">Pick a city</h2>
+  <h2 id="fh">Places</h2>
+  <h3>Downtown Raleigh</h3>
+  <div class="chips" id="near"></div>
   <div class="needs-live">
-    <p>Type an address or a neighborhood anywhere. Dense downtowns look best.</p>
-    <form id="form"><label for="q">Address or place</label><input id="q" name="q" autocomplete="off" placeholder="Shibuya, Tokyo"><div class="row"><button class="go" id="build">Build it</button></div></form>
+    <h3>Anywhere else</h3>
+    <form id="form"><label for="q">Your address, or any place</label><input id="q" name="q" autocomplete="off" placeholder="Oakwood, Raleigh"><div class="row"><button class="go" id="build">Build it</button><button type="button" id="here">Use my location</button></div></form>
     <p id="msg" role="status"></p>
-    <small>Map data © OpenStreetMap contributors. Weather by Open-Meteo.</small>
+    <div class="chips" id="far"></div>
+    <small>What you type goes to OpenStreetMap's search to find it. Afterglow doesn't keep it.</small>
   </div>
-  <p class="no-live">This preview only has downtown Raleigh, with real streets and landmark towers and simplified blocks. Other cities and live weather need the hosted version, because this page can't reach outside map services.</p>
-  <div class="row" style="margin-top:12px"><button id="shut" style="border:1px solid #ffffff59">Back to the city</button></div>
+  <p class="no-live">North Hills, RDU, your own street and the rest of the world need the hosted version. This preview can't reach live maps, weather or flights.</p>
+  <details><summary>What's real here</summary>
+    <p>Landmarks are real models at their true positions. In this bundled Raleigh the streets follow the 1792 survey and the bar and restaurant names are from the map, but the ordinary buildings between them are filled in. Red Hat Amphitheater is a stand-in on its new site, which opens in 2027. Crowds are estimated from the hour, the day and the weather. The flying cars are not real yet.</p>
+    <p>Landmark models: <a href="https://github.com/alexwohlbruck/landmarks" target="_blank" rel="noopener">Landmarks</a> by Alex Wohlbruck, CC0. Map data: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, tiles by OpenFreeMap © OpenMapTiles. Weather: Open-Meteo.</p>
+  </details>
+  <div class="row"><button id="shut">Back to the city</button></div>
 </dialog>
 
 <div id="fail">Afterglow needs 3D graphics (WebGL 2), and this browser has them turned off.</div>

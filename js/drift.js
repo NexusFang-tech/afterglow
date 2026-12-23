@@ -12,7 +12,7 @@ export class Drift {
     for (const n of this.nodes.values()) { const q = Math.hypot(n.p[0] - this.focus[0], n.p[1] - this.focus[1]); if (q < d && n.to.length > 1) { d = q; best = n; } }
     this.at = best || this.nodes.values().next().value; this.prev = null; this.path = [this.at.p.slice()]; this.names = ['']; this.s = 0;
     this.pos = new THREE.Vector3(); this.look = new THREE.Vector3(); this.extend(); this.first = true;
-    this.top = Math.max(...city.buildings.map(b => b.h));
+    this.top = Math.max(30, ...city.buildings.map(b => b.h), ...(city.marks || []).map(l => l.top));
   }
   extend() {
     while (this.path.length < 90) {
@@ -41,8 +41,8 @@ export class Drift {
     } else {
       const above = this.mode === 'above'; this.s += dt * (above ? 1.5 : 0.82);
       while (this.s > 30) { this.path.splice(0, 10); this.names.splice(0, 10); this.s -= 10; this.extend(); }
-      const p = this.sample(this.s, above ? 5 : 3), q = this.sample(this.s + (above ? 13 : 7), above ? 5 : 3), y = above ? 54 + Math.sin(this.t * 0.11) * 7 : 5.2 + Math.sin(this.t * 0.17) * 1.3;
-      P.set(p[0], y, p[1]); L.set(q[0], above ? 47 : y + 5.2, q[1]);
+      const p = this.sample(this.s, above ? 5 : 3), q = this.sample(this.s + (above ? 13 : 7), above ? 5 : 3), y = above ? 54 + Math.sin(this.t * 0.11) * 7 : 3.5 + Math.sin(this.t * 0.17) * 0.6;
+      P.set(p[0], y, p[1]); L.set(q[0], above ? 47 : y + 4.6, q[1]);
     }
     if (!this.hold) { const k = Math.exp(-dt * 0.35); this.yaw *= k; this.pitch *= k; }
     const f = this.first ? 1 : 1 - Math.exp(-dt * 1.6); this.first = false; this.pos.lerp(P, f); this.look.lerp(L, f);

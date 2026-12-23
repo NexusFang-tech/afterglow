@@ -25,9 +25,9 @@ export function makeSky(U) {
       void main(){ vec3 d=normalize(vD); float y=max(d.y,0.); vec3 c=mix(uHorizon,uZenith,smoothstep(0.,.55,y));
         vec2 q=d.xz/(y+.14)*1.3; float n=fb(q+uTime*.006), k=smoothstep(.78-uCloud*.5,1.02-uCloud*.32,n+.18);
         c=mix(c,mix(uZenith*1.3,uHorizon*.9+uGlow*.1,fb(q*2.1-uTime*.004)),k*smoothstep(.02,.2,y)*.85);
-        float st=step(.9972,hs(floor(d.xz/(d.y+.35)*240.)))*(1.-k)*(1.-uCloud)*smoothstep(.12,.5,y); c+=vec3(.7,.8,1.)*st*.5;
+        float st=step(.9984,hs(floor(d.xz/(d.y+.35)*240.)))*(1.-k)*smoothstep(.5,.15,uCloud)*smoothstep(.12,.5,y); c+=vec3(.7,.8,1.)*st*.5;
         vec3 mo=normalize(vec3(-.45,.42,.55)); float md=dot(d,mo); c+=vec3(1.,.86,.7)*(smoothstep(.9993,.9996,md)*.9+pow(max(md,0.),420.)*.16)*(1.-k)*(1.-uCloud*.8);
-        c+=uFlash*(.25+k)*vec3(.62,.72,1.)*1.4; gl_FragColor=vec4(c,1.); }`,
+        c+=uFlash*(.25+k)*vec3(.62,.72,1.)*.8; gl_FragColor=vec4(c,1.); }`,
   }));
   m.frustumCulled = false; m.renderOrder = -1; return m;
 }
@@ -40,17 +40,17 @@ export function makeGround(U) {
     vertexShader: 'varying vec3 vWorld; varying vec4 vM; uniform mat4 uMirror; void main(){ vec4 w=modelMatrix*vec4(position,1.); vWorld=w.xyz; vM=uMirror*w; gl_Position=projectionMatrix*viewMatrix*w; }',
     fragmentShader: `precision highp float; varying vec3 vWorld; varying vec4 vM; uniform sampler2D tMap,tMirror; uniform float uHalf,uTime,uWet,uSnow,uRain; uniform vec2 uFocus; ${FOG} ${NOISE}
       float ring(vec2 p,float t){ vec2 i=floor(p),f=fract(p)-.5; float r=hs(i), a=fract(t+r); vec2 o=(vec2(hs(i+3.),hs(i+7.))-.5)*.5; float d=length(f-o); return smoothstep(.05,.0,abs(d-a*.42))*(1.-a)*step(.45,hs(i+floor(t+r))); }
-      void main(){ vec2 p=vWorld.xz; vec3 s=texture2D(tMap,(p-uFocus+uHalf)/(2.*uHalf)).rgb; vec2 e=abs(p-uFocus)/uHalf; float inb=step(max(e.x,e.y),.995); s*=inb;
+      void main(){ vec2 p=vWorld.xz; vec3 s=texture2D(tMap,(p-uFocus+uHalf)/(2.*uHalf)).rgb; float sea=s.r*s.b; s.rb-=sea; vec2 e=abs(p-uFocus)/uHalf; float inb=step(max(e.x,e.y),.995); s*=inb;
         float dist=length(cameraPosition-vWorld), near=exp(-dist/55.);
-        float n=fb(p*.9), pud=smoothstep(.52,.66,fb(p*.085+3.))*uWet, road=s.r;
+        float n=fb(p*.9), pud=mix(smoothstep(.52,.66,fb(p*.085+3.))*uWet,1.,sea), road=s.r;
         vec3 c=mix(vec3(.034,.037,.043)*(.8+.2*step(.04,min(fract(p.x*.5),fract(p.y*.5)))),vec3(.013,.015,.019),road)*(.6+.8*n)*(.75+.5*hs(floor(p*18.))*near+.25*(1.-near));
         c=mix(c,vec3(.012,.026,.018),s.b); c+=vec3(.5,.42,.26)*s.g*.17*(.4+.6*n);
-        c=mix(c,vec3(.17,.2,.26)*(.8+.3*n),uSnow*(1.-road*.72));
+        c=mix(c,vec3(.004,.011,.016),sea); c=mix(c,vec3(.17,.2,.26)*(.8+.3*n),uSnow*(1.-road*.72)*(1.-sea));
         float rp=uRain*near*(ring(p*2.1,uTime*1.3)+ring(p*3.3+9.,uTime*1.7+.4));
-        vec2 uv=vM.xy/vM.w; float rough=mix(.05,.012,pud), grit=hs(floor(p*34.))-.5; vec2 j=vec2((ns(p*7.)-.5)*rough*.16+grit*rough*.1,(ns(p*5.+9.)-.5)*rough*.5+grit*rough*.7)+rp*.003;
+        vec2 uv=vM.xy/vM.w; float rough=mix(.05,.012,pud), grit=hs(floor(p*34.))-.5; vec2 j=vec2((ns(p*7.)-.5)*rough*.16+grit*rough*.1,(ns(p*5.+9.)-.5)*rough*.5+grit*rough*.7)+rp*.003+sea*vec2(ns(p*.35+uTime*.25)-.5,ns(p*.3-uTime*.2)-.5)*vec2(.012,.05);
         vec3 r=vec3(0.); float ws=0.; float jit=hs(gl_FragCoord.xy+fract(uTime)); for(int i=0;i<9;i++){ float t=(float(i)+jit)/9.-.35; float w=1.-abs(t)*.9; r+=min(texture2D(tMirror,uv+j+vec2((hs(vec2(float(i),jit))-.5)*rough*.12,-t*rough*2.6)).rgb,vec3(2.5))*w; ws+=w; } r/=ws;
         vec3 v=normalize(cameraPosition-vWorld); float fr=.05+.95*pow(1.-max(v.y,0.),4.);
-        float k=mix(.14,mix(.5,.95,pud),uWet)*mix(fr,1.,.3)*(1.-uSnow*.75)*(1.-s.b*.7);
+        float k=max(mix(.14,mix(.5,.95,pud),uWet),sea*.95)*mix(fr,1.,.3)*(1.-uSnow*.75)*(1.-s.b*.7);
         c+=min(r,vec3(3.))*k; c+=uGlow*rp*.16;
         gl_FragColor=vec4(applyFog(c,vWorld),1.); }`,
   }));
