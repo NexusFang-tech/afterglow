@@ -6,7 +6,7 @@ import { light } from './net.js';
 import { hash, dots, HUES } from './kit.js';
 
 // Collects boxes into one mesh. Colour's fourth number is how much it glows.
-class Metal {
+export class Metal {
   constructor() { this.p = []; this.n = []; this.c = []; }
   tri(a, b, c, n, k) { this.p.push(...a, ...b, ...c); this.n.push(...n, ...n, ...n); this.c.push(...k, ...k, ...k); }
   // centre, half length along f, half height, half width across
@@ -104,16 +104,19 @@ export function people(city, venues, U) {
 }
 
 // Parked cars on both sides, with gaps.
-export function parked(city, net, U) {
+export function parked(city, net, U, look) {
   const at = [], F = city.focus, M = new THREE.Matrix4(); let k = 0;
   walk(city.roads, 6.9, 3, (p, u, r) => { for (const s of [-1, 1]) { k++; if (r.w < 10 || r.w > 17 || at.length > 400 || hash(k * 3) > (r.quiet ? 0.34 : 0.52) || dist(p, F) > 340 || net.some(j => Math.hypot(j.p[0] - p[0], j.p[1] - p[1]) < 21)) continue; const o = (r.w / 2 - 0.85) * s, d = s * (city.left ? -1 : 1); at.push([p[0] - u[1] * o, p[1] + u[0] * o, u[0] * d, u[1] * d]); } });
+  // Cars in driveways, and rows of them outside the shops.
+  for (const [e, c, u, w, d] of city.drives || []) { const k = hash(e[0] * 3 + c[1]); if (at.length > 560 || k > 0.62 || d < w / 2 + 9 || dist(e, F) > 420) continue; const o = w / 2 + 5.2; at.push([e[0] + u[0] * o, e[1] + u[1] * o, u[0] * (k < 0.4 ? 1 : -1), u[1] * (k < 0.4 ? 1 : -1)]); }
+  if (city.kind === 'suburb' || city.kind === 'airport') for (const b of city.buildings) { if (b.house || b.far || at.length > 720 || dist(b.p[0], F) > 520) continue; b.p.forEach((a, i) => { const c = b.p[(i + 1) % b.p.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]); if (L < 24) return; const u = [(c[0] - a[0]) / L, (c[1] - a[1]) / L]; for (const s of [-1, 1]) for (const row of [12, 24]) for (let t = 2; t < L - 2; t += 2.9) { const p = [a[0] + u[0] * t - u[1] * s * row, a[1] + u[1] * t + u[0] * s * row]; if (at.length > 720 || hash(p[0] * 3 + p[1]) > 0.4 || look(p) !== 'lot') continue; const f = hash(p[0] + p[1] * 5) < 0.5 ? 1 : -1; at.push([p[0], p[1], -u[1] * f, u[0] * f]); } }); }
   if (!at.length) return null; const f = fleet(at.map((_, i) => style(i + 900)), U, false); at.forEach(([x, z, dx, dz], i) => { M.set(dx, 0, -dz, x, 0, 1, 0, 0.5, dz, 0, dx, z, 0, 0, 0, 1); f.put(i, M); }); return f.mesh;
 }
 
 // Trees for the squares and quiet streets, with a few string lights left up.
 export function trees(city, blocked, U) {
   const at = [], F = city.focus; const put = (x, z, s) => { if (at.length < 420 && dist([x, z], F) < 620 && !blocked([x, z])) at.push([x, z, s]); };
-  for (const p of city.parks) { const xs = p.map(q => q[0]), zs = p.map(q => q[1]), a = Math.min(...xs), b = Math.max(...xs), c = Math.min(...zs), d = Math.max(...zs), n = Math.min(70, (b - a) * (d - c) / 210); for (let i = 0; i < n; i++) { const q = [a + hash(i * 3 + a) * (b - a), c + hash(i * 5 + c) * (d - c)]; if (within(q, p)) put(...q, 0.8 + hash(i * 7) * 0.7); } }
+  for (const p of city.kind && city.kind !== 'city' ? [] : city.parks) { const xs = p.map(q => q[0]), zs = p.map(q => q[1]), a = Math.min(...xs), b = Math.max(...xs), c = Math.min(...zs), d = Math.max(...zs), n = Math.min(70, (b - a) * (d - c) / 210); for (let i = 0; i < n; i++) { const q = [a + hash(i * 3 + a) * (b - a), c + hash(i * 5 + c) * (d - c)]; if (within(q, p)) put(...q, 0.8 + hash(i * 7) * 0.7); } }
   let k = 0; walk(city.roads.filter(r => r.quiet), 17, 9, (p, u, r) => { const s = k++ % 2 ? 1 : -1, o = r.w / 2 + 4.2 + hash(k) * 2; if (hash(k * 3) < 0.7) put(p[0] - u[1] * o * s, p[1] + u[0] * o * s, 0.65 + hash(k * 5) * 0.6); });
   if (!at.length) return null; const P = [], N = [], K = [], add = (g, dx, dy, dz, k) => { const q = g.index ? g.toNonIndexed() : g, v = q.attributes.position, n = q.attributes.normal; for (let i = 0; i < v.count; i++) { P.push(v.getX(i) + dx, v.getY(i) + dy, v.getZ(i) + dz); N.push(n.getX(i), n.getY(i), n.getZ(i)); K.push(k); } };
   add(new THREE.CylinderGeometry(0.16, 0.3, 4.6, 5), 0, 2.3, 0, 0); for (const [x, y, z, r] of [[0, 6.6, 0, 2.6], [1.7, 5.4, 0.6, 1.9], [-1.5, 5.6, 1, 2], [0.2, 5.3, -1.8, 1.9]]) add(new THREE.IcosahedronGeometry(r, 1), x, y, z, 1);
@@ -207,7 +210,7 @@ export class Traffic {
     const total = this.routes.reduce((s, r) => s + r.L * r.w, 0), len = this.routes.reduce((s, r) => s + r.L, 0); this.cars = []; this.max = this.routes.length ? Math.min(330, Math.round(len / 34)) : 0;
     for (let i = 0; i < this.max; i++) {
       let t = hash(i * 3 + 1) * total, r = this.routes[0]; for (const q of this.routes) { if ((t -= q.L * q.w) <= 0) { r = q; break; } } const fly = i % 7 === 6;
-      this.cars.push({ r, s: hash(i * 7) * r.L, dir: hash(i * 11) < 0.5 ? 1 : -1, v: (fly ? 22 : 9) * (0.7 + hash(i * 13) * 0.6), now: 6, y: fly ? 46 + Math.floor(hash(i * 19) * 3) * 13 + hash(i * 23) * 7 : 0.5, lane: hash(i * 29) * 4, fly, wait: 0, past: null });
+      this.cars.push({ r, s: hash(i * 7) * r.L, dir: hash(i * 11) < 0.5 ? 1 : -1, v: (fly ? 22 : r.w > 20 ? 25 : r.w >= 17 ? 15 : 9) * (0.7 + hash(i * 13) * 0.6), now: 6, y: fly ? 46 + Math.floor(hash(i * 19) * 3) * 13 + hash(i * 23) * 7 : 0.5, lane: hash(i * 29) * 4, fly, wait: 0, past: null });
     }
     this.lanes = new Map(); for (const c of this.cars) if (!c.fly) { const k = this.routes.indexOf(c.r) + (c.dir > 0 ? '+' : '-'); this.lanes.has(k) ? this.lanes.get(k).push(c) : this.lanes.set(k, [c]); }
     // Start them a car's length apart, and drop any that don't fit the street.

@@ -33,18 +33,18 @@ export function makeSky(U) {
 }
 
 export function makeGround(U) {
-  const G = { ...U, tMap: { value: null }, tMirror: { value: null }, uHalf: { value: 900 }, uFocus: { value: new THREE.Vector2() }, uMirror: { value: new THREE.Matrix4() } };
+  const G = { ...U, tMap: { value: null }, tMirror: { value: null }, uHalf: { value: 900 }, uWild: { value: 0 }, uFocus: { value: new THREE.Vector2() }, uMirror: { value: new THREE.Matrix4() } };
   const g = new THREE.PlaneGeometry(6000, 6000).rotateX(-Math.PI / 2);
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
     uniforms: G,
     vertexShader: 'varying vec3 vWorld; varying vec4 vM; uniform mat4 uMirror; void main(){ vec4 w=modelMatrix*vec4(position,1.); vWorld=w.xyz; vM=uMirror*w; gl_Position=projectionMatrix*viewMatrix*w; }',
-    fragmentShader: `precision highp float; varying vec3 vWorld; varying vec4 vM; uniform sampler2D tMap,tMirror; uniform float uHalf,uTime,uWet,uSnow,uRain; uniform vec2 uFocus; ${FOG} ${NOISE}
+    fragmentShader: `precision highp float; varying vec3 vWorld; varying vec4 vM; uniform sampler2D tMap,tMirror; uniform float uHalf,uWild,uTime,uWet,uSnow,uRain; uniform vec2 uFocus; ${FOG} ${NOISE}
       float ring(vec2 p,float t){ vec2 i=floor(p),f=fract(p)-.5; float r=hs(i), a=fract(t+r); vec2 o=(vec2(hs(i+3.),hs(i+7.))-.5)*.5; float d=length(f-o); return smoothstep(.05,.0,abs(d-a*.42))*(1.-a)*step(.45,hs(i+floor(t+r))); }
-      void main(){ vec2 p=vWorld.xz; vec3 s=texture2D(tMap,(p-uFocus+uHalf)/(2.*uHalf)).rgb; float sea=s.r*s.b; s.rb-=sea; vec2 e=abs(p-uFocus)/uHalf; float inb=step(max(e.x,e.y),.995); s*=inb;
+      void main(){ vec2 p=vWorld.xz; vec3 s=texture2D(tMap,(p-uFocus+uHalf)/(2.*uHalf)).rgb; float sea=s.r*s.b; s.rb-=sea; vec2 e=abs(p-uFocus)/uHalf; float inb=step(max(e.x,e.y),.995); s=mix(vec3(0.,0.,uWild),s,inb);
         float dist=length(cameraPosition-vWorld), near=exp(-dist/55.);
         float n=fb(p*.9), pud=mix(smoothstep(.52,.66,fb(p*.085+3.))*uWet,1.,sea), road=s.r;
         vec3 c=mix(vec3(.034,.037,.043)*(.8+.2*step(.04,min(fract(p.x*.5),fract(p.y*.5)))),vec3(.013,.015,.019),road)*(.6+.8*n)*(.75+.5*hs(floor(p*18.))*near+.25*(1.-near));
-        c=mix(c,vec3(.012,.026,.018),s.b); c+=vec3(.5,.42,.26)*s.g*.17*(.4+.6*n);
+        c=mix(c,mix(vec3(.010,.021,.014),vec3(.02,.03,.016),fb(p*.05+7.))*(.7+.6*n+.35*hs(floor(p*11.))*near),s.b); c+=vec3(.5,.42,.26)*s.g*.17*(.4+.6*n);
         c=mix(c,vec3(.004,.011,.016),sea); c=mix(c,vec3(.17,.2,.26)*(.8+.3*n),uSnow*(1.-road*.72)*(1.-sea));
         float rp=uRain*near*(ring(p*2.1,uTime*1.3)+ring(p*3.3+9.,uTime*1.7+.4));
         vec2 uv=vM.xy/vM.w; float rough=mix(.05,.012,pud), grit=hs(floor(p*34.))-.5; vec2 j=vec2((ns(p*7.)-.5)*rough*.16+grit*rough*.1,(ns(p*5.+9.)-.5)*rough*.5+grit*rough*.7)+rp*.003+sea*vec2(ns(p*.35+uTime*.25)-.5,ns(p*.3-uTime*.2)-.5)*vec2(.012,.05);

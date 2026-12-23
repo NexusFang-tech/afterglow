@@ -4,8 +4,10 @@ import { FOG } from './sky.js';
 import { amphitheater } from './amp.js';
 import { HUES, hash, dots } from './kit.js';
 import { node, junctions } from './net.js';
-import { furniture, people, parked, trees, Traffic } from './street.js';
+import { furniture, people, parked, trees, Traffic, Metal } from './street.js';
 import { paving } from './paving.js';
+import { landMask, woodland, outskirts, apron } from './nature.js';
+import { airport } from './airport.js';
 import { landmarkMesh, inside } from './landmarks.js';
 
 const area = p => p.reduce((a, q, i) => { const r = p[(i + 1) % p.length]; return a + q[0] * r[1] - r[0] * q[1]; }, 0) / 2;
@@ -26,7 +28,7 @@ vec3 hue(float i){ int k=int(i+.5); return k==0?uHue[0]:k==1?uHue[1]:k==2?uHue[2
 void main(){
   float seed=vSeed.x, u=vWall.x, v=vWall.y, len=vDim.x, H=vDim.y;
   vec3 toCam=normalize(cameraPosition-vWorld);
-  float home=step(vSeed.y,-1.5);
+  float hall=step(vSeed.y,-2.5), home=step(vSeed.y,-1.5)*(1.-hall);
   vec3 base=mix(vec3(.011,.016,.024),vec3(.026,.022,.026),fract(seed*5.3));
   vec3 col=base;
   if(vSeed.z>.5){
@@ -34,11 +36,11 @@ void main(){
     gl_FragColor=vec4(applyFog(col,vWorld),1.); return;
   }
   float fh=mix(3.0,3.8,fract(seed*3.7)), bay=mix(1.2,2.5,fract(seed*7.1));
-  if(home>.5){ fh=2.9; bay=2.7; }
-  vec2 g=vec2(u/bay,(v-mix(5.,.55,home))/fh), id=floor(g), f=fract(g), w=fwidth(g);
+  if(home>.5){ fh=2.9; bay=2.7; } if(hall>.5){ fh=max(H-1.6,3.); bay=2.2; }
+  vec2 g=vec2(u/bay,(v-mix(mix(5.,.55,home),.4,hall))/fh), id=floor(g), f=fract(g), w=fwidth(g);
   float style=fract(seed*13.7);
   vec2 lo=style<.35?vec2(.22,.26):style<.7?vec2(.04,.34):vec2(.07,.09), hi=style<.35?vec2(.78,.84):style<.7?vec2(.96,.86):vec2(.93,.93);
-  if(home>.5){ lo=vec2(.3,.24); hi=vec2(.7,.8); }
+  if(home>.5){ lo=vec2(.3,.24); hi=vec2(.7,.8); } if(hall>.5){ lo=vec2(.03,.02); hi=vec2(.97,.98); }
   vec2 m2=smoothstep(lo-w,lo+w,f)*(1.-smoothstep(hi-w,hi+w,f));
   float pane=m2.x*m2.y, mean=(hi.x-lo.x)*(hi.y-lo.y), far=smoothstep(.3,.85,max(w.x,w.y));
   // People switch lights on and off one window at a time.
@@ -53,23 +55,25 @@ void main(){
   room*=1.-.45*step(f.y,.42)*step(.5,h1(vec2(floor(g.x*3.),id.y)));
   vec3 near=lamp*on*pane*room*br*1.05;
   vec2 cl=floor(g/vec2(5.,3.)); float cw=smoothstep(.5,.15,max(w.x/5.,w.y/3.)); vec3 avg=mix(vec3(.95,.62,.4),vec3(.55,.75,1.),step(.6,fract(seed*41.)))*mean*litMean*mix(.17,.02+.4*pow(h1(cl+seed*13.),2.2),cw);
-  float body=step(mix(5.,.55,home),v)*step(v,H-mix(1.2,.3,home))*mix(1.,step(1.2,u)*step(u,len-1.2),home); near*=mix(1.,1.7,home);
+  float body=step(mix(mix(5.,.55,home),.4,hall),v)*step(v,H-mix(1.2,.3,home))*mix(1.,step(1.2,u)*step(u,len-1.2),home); near*=mix(1.,1.7,home); if(hall>.5){ float flr=smoothstep(.06,.02,abs(fract(v/4.6)-.5)-.44), ppl=step(.7,h1(vec2(floor(u*1.3),floor(v/4.6))))*step(fract(v/4.6),.38); near=vec3(1.,.8,.56)*pane*(.13+.2*exp(-abs(fract(v/4.6)-.86)*9.)+.05*h1(id))*(1.-.5*flr)*(1.-.45*ppl)*1.5; litMean=.55; }
   col+=mix(near,avg,far)*body;
   // Dark glass catches the haze.
   float fres=pow(1.-max(dot(toCam,vN),0.),3.);
   col+=uGlow*(.05+.55*fres)*mix(pane,mean,far)*(1.-on*.7)*body;
   // Shopfronts and the glow that climbs up from the street.
   float shop=step(v,3.7)*step(.55,v), sid=floor(u/7.+seed*9.), sh=h1(vec2(sid,seed*51.));
-  vec3 shopC=hue(floor(sh*5.)); float open=(1.-home)*step(.42,sh)*smoothstep(0.,.35,fract(u/7.+seed*9.))*smoothstep(1.,.65,fract(u/7.+seed*9.));
+  vec3 shopC=hue(floor(sh*5.)); float open=(1.-home)*(1.-hall)*step(.42,sh)*smoothstep(0.,.35,fract(u/7.+seed*9.))*smoothstep(1.,.65,fract(u/7.+seed*9.));
   float su=fract(u/7.+seed*9.)*7., mull=smoothstep(.0,.05,abs(fract(su/1.75)-.5)*1.75-.04), shelf=.3+.45*smoothstep(3.8,2.2,v)+.5*h1(vec2(floor(su*7.),floor(v*3.)+sid))*step(v,2.3)*step(1.,v);
   col+=mix(vec3(1.,.7,.42),shopC,.5)*shop*open*mull*shelf*.62;
-  col+=(1.-home)*(shopC*smoothstep(.09,.0,abs(v-4.25))*step(.42,sh)*1.7+shopC*exp(-abs(v-4.25)*1.6)*step(.42,sh)*.1);
+  col+=(1.-home)*(1.-hall)*(shopC*smoothstep(.09,.0,abs(v-4.25))*step(.42,sh)*1.7+shopC*exp(-abs(v-4.25)*1.6)*step(.42,sh)*.1);
   // A porch light by the front door.
   vec2 pl=vec2(u-len*.5,v-2.3); col+=home*step(.3,fract(seed*29.))*vec3(1.,.62,.32)*(exp(-dot(pl,pl)*.35)*.22+smoothstep(.16,.05,length(pl))*1.6)*step(len,13.);
   float side=sin(vWorld.x*.013+seed*3.)+cos(vWorld.z*.011-seed*2.);
   vec3 street=mix(uHue[0],mix(uHue[1],uHue[2],step(.6,fract(seed*23.))),smoothstep(-.6,.6,side));
   float pil=.45+.55*smoothstep(.0,.12,abs(fract(u/3.6+seed)-.5)-.06)*smoothstep(.0,.08,abs(v-1.1)-.03)*(.8+.2*h1(floor(vec2(u*.8,v*1.2))));
   col+=(1.-home*.7)*street*(exp(-v/9.)*.036*mix(pil,1.,smoothstep(4.,7.,v))+exp(-v/40.)*.014);
+  // It's December: some people string lights along the eaves.
+  float xm=home*step(fract(seed*37.),.5), bulb=fract(u/.55)-.5; vec3 xc=fract(seed*71.)<.45?vec3(1.,.72,.36):hue(mod(floor(u/.55),5.)); float xd=length(vec2(bulb*.55,H-.12-v)); col+=xm*xc*(smoothstep(.13,.04,xd)*2.2*(1.-smoothstep(.2,.7,fwidth(u/.55)))+exp(-abs(H-.12-v)*2.6)*.16);
   // Brick, block or panel, picked out by the street lamps.
   float mat=fract(seed*61.); vec2 bk=mat<.6?vec2(u/.42,v/.15):vec2(u/1.9,v/.95); bk.x+=.5*mod(floor(bk.y),2.)*step(mat,.6); vec2 bf=fract(bk), bw=fwidth(bk); float nr=1.-smoothstep(.25,.8,max(bw.x,bw.y)); float joint=1.-min(smoothstep(0.,.08+bw.x,min(bf.x,1.-bf.x)),smoothstep(0.,.12+bw.y,min(bf.y,1.-bf.y))); vec3 stuff=mat<.36?vec3(.16,.065,.045):mat<.6?vec3(.13,.1,.075):mat<.8?vec3(.11,.11,.115):vec3(.085,.095,.11);
   stuff*=mix(1.,(.72+.5*h1(floor(bk)))*(1.-.5*joint),nr); float lampX=.55+.45*cos((vWorld.x+vWorld.z)*.233); vec3 wash=vec3(1.,.62,.34)*exp(-max(v-3.,0.)/6.5)*(.3+.7*lampX); col+=stuff*wash*(1.-pane*body*(1.-far))*(1.-open*step(v,3.7))*.62;
@@ -92,7 +96,7 @@ function buildingMesh(city, U) {
     const y0 = b.base || 0;
     let p = b.p; if (area(p) < 0) p = p.slice().reverse();
     const s = hash(i + 1), tall = b.h > 45;
-    const neon = b.house ? -2 : hash(i + 77) < (tall ? 0.42 : 0.12) ? Math.floor(hash(i + 5) * 5) : -1;
+    const neon = b.house ? -2 : b.hall ? -3 : b.far ? -1 : hash(i + 77) < (tall ? 0.42 : 0.12) ? Math.floor(hash(i + 5) * 5) : -1;
     const holes = (b.holes || []).map(q => area(q) > 0 ? q.slice().reverse() : q);
     for (const ring of [p, ...holes]) for (let k = 0; k < ring.length; k++) {
       const a = ring[k], c = ring[(k + 1) % ring.length], dx = c[0] - a[0], dz = c[1] - a[1], L = Math.hypot(dx, dz);
@@ -138,13 +142,20 @@ function buildingMesh(city, U) {
 // The street plan is painted once into a texture: red is asphalt, green is
 // paint, blue is planted ground.
 function groundMap(city, half) {
-  const N = 2048, c = document.createElement('canvas'); c.width = c.height = N;
+  const N = half > 1000 ? 3072 : 2048, c = document.createElement('canvas'); c.width = c.height = N;
   const x = c.getContext('2d'), k = N / (half * 2), [fx, fz] = city.focus;
   const P = p => [(p[0] - fx + half) * k, (p[1] - fz + half) * k];
   x.fillStyle = '#000'; x.fillRect(0, 0, N, N);
+  if (city.kind && city.kind !== 'city') {
+    x.fillStyle = 'rgb(0,0,235)'; x.fillRect(0, 0, N, N); x.lineJoin = 'round'; // grass, with paving around shops and offices, and driveways
+    const shape = p => { x.beginPath(); p.forEach((v, i) => { const q = P(v); i ? x.lineTo(...q) : x.moveTo(...q); }); x.closePath(); };
+    for (const b of city.buildings) if (!b.house) { x.strokeStyle = x.fillStyle = 'rgb(205,0,0)'; shape(b.p); x.lineWidth = apron(b) * 2 * k; x.stroke(); x.fill(); } for (const b of city.buildings) if (!b.house) { x.strokeStyle = x.fillStyle = '#000'; shape(b.p); x.lineWidth = 7 * k; x.stroke(); }
+    x.strokeStyle = 'rgb(120,0,0)'; x.lineCap = 'butt'; for (const d of city.drives || []) { x.beginPath(); x.moveTo(...P(d[0])); x.lineTo(...P(d[1])); x.lineWidth = 3.4 * k; x.stroke(); }
+    x.fillStyle = 'rgb(225,0,0)'; for (const a of city.aprons || []) { shape(a); x.fill(); }
+  }
   x.globalCompositeOperation = 'lighter';
   x.fillStyle = 'rgb(0,0,255)';
-  for (const r of city.parks || []) { x.beginPath(); r.forEach((p, i) => { const q = P(p); i ? x.lineTo(...q) : x.moveTo(...q); }); x.fill(); }
+  if (!city.kind || city.kind === 'city') for (const r of [...(city.parks || []), ...(city.woods || [])]) { x.beginPath(); r.forEach((p, i) => { const q = P(p); i ? x.lineTo(...q) : x.moveTo(...q); }); x.fill(); }
   const fill = (list, c) => { x.globalCompositeOperation = 'source-over'; x.fillStyle = c; x.beginPath(); for (const r of list || []) { r.forEach((p, i) => { const q = P(p); i ? x.lineTo(...q) : x.moveTo(...q); }); x.closePath(); } x.fill('evenodd'); };
   fill(city.water, 'rgb(255,0,255)');
   x.globalCompositeOperation = 'source-over'; x.fillStyle = 'rgb(0,0,235)'; for (const b of city.buildings) if (b.house) { const q = P(b.p[0]); x.beginPath(); x.arc(q[0], q[1], 17 * k, 0, 7); x.fill(); }
@@ -259,7 +270,7 @@ function hologram(city, U) {
   }
   const c = document.createElement('canvas'); c.width = 2048; c.height = 128; const x = c.getContext('2d');
   x.fillStyle = '#000'; x.fillRect(0, 0, 2048, 128); x.fillStyle = '#fff'; x.font = '800 92px Inter, sans-serif'; x.textBaseline = 'middle';
-  const word = city.name.toUpperCase().slice(0, 18), rep = Math.max(1, Math.floor(2048 / (x.measureText(word).width + 90)));
+  const word = (city.ring || city.name).toUpperCase().slice(0, 18), rep = Math.max(1, Math.floor(2048 / (x.measureText(word).width + 90)));
   for (let i = 0; i < rep; i++) x.fillText(word, i * 2048 / rep + 40, 68);
   const tex = new THREE.CanvasTexture(c); tex.wrapS = THREE.RepeatWrapping;
   const ring = new THREE.Mesh(new THREE.CylinderGeometry(31, 31, 6.2, 72, 1, true), new THREE.ShaderMaterial({ uniforms: { ...uniforms, tT: { value: tex } }, side: THREE.DoubleSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
@@ -269,23 +280,33 @@ function hologram(city, U) {
   g.userData.ring = ring; return g;
 }
 
+// A driveway for every house that's near its street.
+function driveways(city) {
+  const out = []; for (const b of city.buildings) { if (!b.house || Math.abs(area(b.p)) < 70) continue; const c = [b.p.reduce((a, q) => a + q[0], 0) / b.p.length, b.p.reduce((a, q) => a + q[1], 0) / b.p.length]; if (Math.hypot(c[0] - city.focus[0], c[1] - city.focus[1]) > 700) continue; let best = null, d = 42;
+    for (const r of city.roads) { if (r.w > 14) continue; for (let i = 1; i < r.pts.length; i++) { const p = r.pts[i - 1], q = r.pts[i]; if (Math.min(p[0], q[0]) - 45 > c[0] || Math.max(p[0], q[0]) + 45 < c[0] || Math.min(p[1], q[1]) - 45 > c[1] || Math.max(p[1], q[1]) + 45 < c[1]) continue; const dx = q[0] - p[0], dz = q[1] - p[1], t = Math.max(0, Math.min(1, ((c[0] - p[0]) * dx + (c[1] - p[1]) * dz) / (dx * dx + dz * dz || 1))), e = [p[0] + dx * t, p[1] + dz * t], l = Math.hypot(e[0] - c[0], e[1] - c[1]); if (l < d) { d = l; best = { e, w: r.w }; } } }
+    if (!best) continue; const u = [(c[0] - best.e[0]) / d, (c[1] - best.e[1]) / d], s = hash(c[0]) < 0.5 ? -1 : 1, o = Math.min(6.5, Math.sqrt(Math.abs(area(b.p))) * 0.36) * s, n = [-u[1] * o, u[0] * o]; out.push([[best.e[0] + n[0], best.e[1] + n[1]], [c[0] + n[0], c[1] + n[1]], u, best.w, d]); } return out;
+}
+
 export function buildCity(src, U, landmarks = []) {
   const F = src.focus, reach = src.reach || 900, near = p => Math.hypot(p[0] - F[0], p[1] - F[1]) < reach + 150;
   const marks = landmarks.filter(l => Math.hypot(l.x - F[0], l.z - F[1]) < reach + 500), covered = p => marks.some(l => inside(p, l.foot, 1.5)) || (src.amp && Math.hypot(p[0] - src.amp.at[0], p[1] - src.amp.at[1]) < 58);
   const mid = p => [p.reduce((a, q) => a + q[0], 0) / p.length, p.reduce((a, q) => a + q[1], 0) / p.length];
   // Where there's a real model, the plain block that stood in for it goes.
   const buildings = src.buildings.filter(b => { const m = mid(b.p); return near(m) && !covered(m) && !b.p.some(covered) && !marks.some(l => l.foot.some(q => inside(q, area(b.p) < 0 ? b.p.slice().reverse() : b.p, -1))); });
-  const roads = node(src.roads.filter(r => r.pts.some(near))), city = { ...src, buildings, roads }, net = junctions(roads);
+  const roads = node(src.roads.filter(r => r.pts.some(near))), city = { ...src, buildings: buildings.concat(outskirts({ ...src, buildings }, reach)), roads }, net = junctions(roads);
   const wall = facades(city), venues = (src.venues || []).filter(v => near(v.at)).sort((a, b) => b.bar - a.bar).map((v, i) => { const w = wall(v.at); return w && { ...v, ...w, hue: HUES[Math.floor(hash(v.at[0] + v.at[1]) * 5)] }; }).filter(Boolean).slice(0, 90);
+  if (city.kind === 'suburb') city.drives = driveways(city); const look = landMask(city, reach), M = new Metal(); let gate = null;
   const root = new THREE.Group(), S = new Signs(), { mesh, beacons } = buildingMesh(city, U); for (const l of marks) if (l.top > 60) beacons.push(l.x, l.top + 1.5, l.z);
   putSigns(city, S, venues); const street = furniture(city, net, beacons, U, s => S.add(s), (...a) => S.pool(...a), venues), crowd = people(city, venues, U), onRoad = p => roads.some(r => r.pts.some((b, i) => { if (!i) return false; const a = r.pts[i - 1], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(a[0] + dx * t - p[0], a[1] + dz * t - p[1]) < r.w / 2 + (r.quiet ? 2.6 : 5.4); })), wood = trees(city, p => covered(p) || onRoad(p) || buildings.some(b => Math.abs(b.p[0][0] - p[0]) < 40 && Math.abs(b.p[0][1] - p[1]) < 40 && inside(p, area(b.p) < 0 ? b.p.slice().reverse() : b.p, 2)), U);
-  const flat = paving(city, net, U); root.add(...flat); const traffic = new Traffic(city, net, U), holo = hologram(city, U); root.add(mesh, ...street, crowd, ...traffic.body, traffic.dots, holo); if (wood) root.add(wood); const still = parked(city, net, U); if (still) root.add(...still);
+  const flat = paving(city, net, U); root.add(...flat); const traffic = new Traffic(city, net, U), holo = hologram(city, U); root.add(mesh, ...street, crowd, ...traffic.body, traffic.dots, holo); if (wood) root.add(wood); const still = parked(city, net, U, look); if (still) root.add(...still);
+  const far = woodland(city, reach, look, U); if (far) root.add(far); if (city.kind === 'airport') { const port = airport(city, U, S, M); gate = port.gate; root.add(...port, M.mesh(U)); }
   if (marks.length) root.add(landmarkMesh(marks, U)); if (src.amp) root.add(...amphitheater(src.amp, U, s => S.add(s)));
   if (src.runways?.length) root.add(runwayLights(src.runways, F, U)); root.add(S.mesh(U));
-  return { root, flat, traffic, holo, crowd, venues, marks, roads, buildings, map: groundMap(city, reach), half: reach, dispose() { root.traverse(o => { o.geometry?.dispose(); o.material?.uniforms?.tSign?.value?.dispose(); o.material?.dispose?.(); }); this.map.dispose(); } };
+  return { root, flat, gate, runways: node((src.runways || []).map(r => ({ ...r, lvl: 0 }))), traffic, holo, crowd, venues, marks, roads, buildings, map: groundMap(city, reach), half: reach, dispose() { root.traverse(o => { o.geometry?.dispose(); o.material?.uniforms?.tSign?.value?.dispose(); o.material?.dispose?.(); }); this.map.dispose(); } };
 }
 
 function runwayLights(list, F, U) {
   const at = []; for (const r of list) for (let i = 1; i < r.pts.length; i++) { const a = r.pts[i - 1], b = r.pts[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / (L || 1), (b[1] - a[1]) / (L || 1)]; for (let d = 0; d < L; d += r.w > 30 ? 30 : 24) for (const s of [-1, 1]) at.push([a[0] + u[0] * d - u[1] * s * r.w / 2, a[1] + u[1] * d + u[0] * s * r.w / 2, r.w > 30]); }
-  const p = dots(Math.min(at.length, 2400), U); at.slice(0, 2400).forEach(([x, z, big], i) => { p.a.position.setXYZ(i, x, 0.5, z); big ? p.a.aCol.setXYZW(i, 1, 0.9, 0.7, 0.9) : p.a.aCol.setXYZW(i, 0.12, 0.35, 1, 1); p.a.aSize.setX(i, 1.3); }); return p;
+  for (const r of list) if (r.w < 40) for (let i = 1; i < r.pts.length; i++) { const a = r.pts[i - 1], b = r.pts[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let d = 0; d < L; d += 15) at.push([a[0] + (b[0] - a[0]) * d / L, a[1] + (b[1] - a[1]) * d / L, 2]); }
+  at.sort((a, b) => Math.hypot(a[0] - F[0], a[1] - F[1]) - Math.hypot(b[0] - F[0], b[1] - F[1])); const n = Math.min(at.length, 5200), p = dots(n, U); at.slice(0, n).forEach(([x, z, big], i) => { if (big === 2) { p.a.position.setXYZ(i, x, 0.12, z); p.a.aCol.setXYZW(i, 0.08, 1, 0.42, 0.85); p.a.aSize.setX(i, 0.8); return; } p.a.position.setXYZ(i, x, 0.5, z); big ? p.a.aCol.setXYZW(i, 1, 0.9, 0.7, 0.9) : p.a.aCol.setXYZW(i, 0.12, 0.35, 1, 1); p.a.aSize.setX(i, 1.3); }); return p;
 }

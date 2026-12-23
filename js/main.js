@@ -42,8 +42,8 @@ function use(city, spot) {
   if (built) { scene.remove(built.root); built.dispose(); }
   if (spot) city = { ...city, focus: spot.at, label: spot.name === 'Fayetteville Street' ? 'Downtown Raleigh' : `${spot.name}, ${city.name}` };
   place = city; built = buildCity(city, U, marks); scene.add(built.root);
-  ground.U.tMap.value = built.map; ground.U.uHalf.value = built.half; ground.U.uFocus.value.set(...city.focus);
-  const mode = drift?.mode || 'street'; drift = new Drift({ ...city, roads: built.roads, buildings: built.buildings, marks: built.marks }, cam); drift.mode = mode; fade = 0; sky3.reset(city); sky3.poll(); pollBusy(city); label(); spots();
+  ground.U.tMap.value = built.map; ground.U.uHalf.value = built.half; ground.U.uWild.value = (city.kind && city.kind !== 'city') || city.simplified ? 1 : 0; ground.U.uFocus.value.set(...city.focus);
+  const mode = drift?.mode || 'street'; drift = new Drift({ ...city, roads: built.roads, runways: built.runways, buildings: built.buildings, marks: built.marks, focus: built.gate || city.focus }, cam); drift.mode = mode; fade = 0; sky3.reset(city); sky3.poll(); pollBusy(city); label(); spots();
 }
 
 // The three clocks a street runs on: the hour, the day and who's out.
@@ -52,7 +52,7 @@ let life = 0, crowdWord = '';
 function crowds(h) {
   const d = today(), m = pick || weather.mood; let n = 0, sum = 0; built.crowd.fill(v => busy(v, h, d, m));
   life = 0; for (const v of built.venues) { const q = Math.hypot(v.p[0] - drift.pos.x, v.p[1] - drift.pos.z), b = busy(v, h, d, m); if (q < 60) life += b * (1 - q / 60) * (v.bar ? 0.55 : 0.2); if (q < 130) { sum += b; n++; } } life = Math.min(1, life); crowdWord = n > 2 ? words(sum / n) : '';
-  U.uCrowd.value = Math.max(0.04, Math.min(1, (0.1 + 0.55 * bump(h, 19, 3.4) + 0.45 * bump(h, 12.5, 2.5) + 0.3 * bump(h, 23, 2)) * (m === 'storm' ? 0.45 : m === 'rain' ? 0.75 : 1)));
+  U.uCrowd.value = Math.max(0.04, Math.min(1, (0.1 + 0.55 * bump(h, 19, 3.4) + 0.45 * bump(h, 12.5, 2.5) + 0.3 * bump(h, 23, 2)) * (place.kind === 'suburb' ? 0.4 : 1) * (m === 'storm' ? 0.45 : m === 'rain' ? 0.75 : 1)));
 }
 
 const clock = () => { if (window.__afterglow?.at) return window.__afterglow.at[0]; const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: weather.tz || place.tz, hour: 'numeric', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map(q => [q.type, q.value])); return +p.hour + +p.minute / 60; };
@@ -136,11 +136,11 @@ async function travel(find, reach) {
   $('msg').textContent = 'Finding it and laying out the streets…'; $('find').classList.add('busy');
   try {
     const p = await find(), [c, w, m] = await Promise.all([cityAt(p, reach), weatherAt(p).catch(() => ({ live: false, mood: 'rain' })), landmarksNear(p)]);
-    weather = w; c.tz ||= w.tz || 'UTC'; pick = null; marks = m; use(c); $('msg').textContent = ''; $('find').close();
+    weather = w; c.tz ||= w.tz || 'UTC'; pick = null; marks = m; if (c.kind !== 'city') c.ring = c.label.split(',')[0]; use(c); $('msg').textContent = ''; $('find').close();
   } catch (err) { $('msg').textContent = err.name === 'AbortError' ? 'The map service took too long. Try again in a minute.' : err.message; } finally { $('find').classList.remove('busy'); }
 }
 // Places to jump to. The bundled ones work anywhere; the rest need the live map.
-const LIVE = [['North Hills', 35.8381, -78.6420, 'Raleigh'], ['RDU Airport', 35.8747, -78.7905, 'Raleigh', 1500], ['NC State', 35.7876, -78.6705, 'Raleigh'], ['Times Square', 40.7580, -73.9855, 'New York'], ['The Loop', 41.8827, -87.6278, 'Chicago'], ['Las Vegas Strip', 36.1127, -115.1728, 'Las Vegas'], ['Shibuya', 35.6595, 139.7005, 'Tokyo', 0, 1], ['Westminster', 51.5007, -0.1246, 'London', 0, 1], ['Eiffel Tower', 48.8584, 2.2945, 'Paris']];
+const LIVE = [['North Hills', 35.8369, -78.6398, 'Raleigh'], ['RDU Airport', 35.8786, -78.7946, 'Raleigh'], ['NC State', 35.7876, -78.6705, 'Raleigh'], ['Times Square', 40.7580, -73.9855, 'New York'], ['The Loop', 41.8827, -87.6278, 'Chicago'], ['Las Vegas Strip', 36.1127, -115.1728, 'Las Vegas'], ['Shibuya', 35.6595, 139.7005, 'Tokyo', 0, 1], ['Westminster', 51.5007, -0.1246, 'London', 0, 1], ['Eiffel Tower', 48.8584, 2.2945, 'Paris']];
 function spots() {
   const box = (id, list) => $(id).replaceChildren(...list.map(([name, go, on]) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = name; if (on) b.setAttribute('aria-pressed', 'true'); b.onclick = go; return b; }));
   box('near', home.spots.map(s => [s.name, async () => { $('find').close(); if (place.name !== home.name || !place.simplified) { marks = await landmarksNear(home); weatherAt(home).then(w => { weather = w; }).catch(() => { weather = { live: false, mood: 'rain' }; }); } use(home, s); }, place.simplified && place.focus[0] === s.at[0] && place.focus[1] === s.at[1]]));

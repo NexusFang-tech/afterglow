@@ -17,7 +17,7 @@ export function paving(city, net, U) {
     const o = a.w / 2 + off, p = [j.p[0] - a.d[1] * s * o, j.p[1] + a.d[0] * s * o]; if (!best || bd > 2.75) return { pt: p, t: 0 }; const q = best.w / 2 + off, e = best.d, r = [j.p[0] + e[1] * s * q, j.p[1] - e[0] * s * q], x = cross(p, a.d, r, e); if (!x) return { pt: p, t: 0 }; const t = (x[0] - j.p[0]) * a.d[0] + (x[1] - j.p[1]) * a.d[1]; return t > 26 || t < -4 ? { pt: p, t: 0 } : { pt: x, t };
   };
   const quad = (a, b, c, d, n, ua, ub, uc, ud) => { S.p.push(...a, ...b, ...c, ...a, ...c, ...d); for (let i = 0; i < 6; i++) S.n.push(...n); S.u.push(...ua, ...ub, ...uc, ...ua, ...uc, ...ud); };
-  const paint = (c, f, l, w, tone = 1) => { const r = [-f[1], f[0]], P = (i, k) => [c[0] + f[0] * l * i / 2 + r[0] * w * k / 2, 0.035, c[1] + f[1] * l * i / 2 + r[1] * w * k / 2]; M.p.push(...P(-1, -1), ...P(-1, 1), ...P(1, 1), ...P(-1, -1), ...P(1, 1), ...P(1, -1)); for (let i = 0; i < 6; i++) M.u.push(tone); };
+  const paint = (c, f, l, w, tone = 1, hue = 0) => { const r = [-f[1], f[0]], P = (i, k) => [c[0] + f[0] * l * i / 2 + r[0] * w * k / 2, 0.035, c[1] + f[1] * l * i / 2 + r[1] * w * k / 2]; M.p.push(...P(-1, -1), ...P(-1, 1), ...P(1, 1), ...P(-1, -1), ...P(1, 1), ...P(1, -1)); for (let i = 0; i < 6; i++) M.u.push(tone + hue * 2); };
 
   for (const r of city.roads) {
     const cuts = r.pts.map(at); let from = 0;
@@ -36,14 +36,19 @@ export function paving(city, net, U) {
       // Crosswalk and stop bar at each end that has a light or a stop sign.
       const gap = [0, 0]; [[A, a0, 0], [B, a1, 1]].forEach(([j, a, e]) => {
         if (!j || !a) return; const t = Math.max(corner(j, a, 1, 0).t, corner(j, a, -1, 0).t), d = a.d, rt = [-d[1], d[0]], pt = (o, q) => [j.p[0] + d[0] * o + rt[0] * q, j.p[1] + d[1] * o + rt[1] * q]; gap[e] = t + 2;
-        const full = j.kind === 'light' || j.kind === 'stop' || (j.kind === 'side' && a.g); if (!full || L < 34) return; const n = Math.floor((r.w - 1) / 1.15); for (let q = 0; q < n; q++) paint(pt(t + 2.3, (q - (n - 1) / 2) * 1.15), d, 3, 0.55);
-        paint(pt(t + 5.1, -side * r.w / 4), rt, r.w / 2 - 0.9, 0.42); gap[e] = t + 6;
+        const full = j.kind === 'light' || j.kind === 'stop' || (j.kind === 'side' && a.g); if (!full || L < 34) return; const home = r.live && r.quiet, n = home ? 0 : Math.floor((r.w - 1) / 1.15); for (let q = 0; q < n; q++) paint(pt(t + 2.3, (q - (n - 1) / 2) * 1.15), d, 3, 0.55);
+        paint(pt(t + (home ? 2 : 5.1), -side * r.w / 4), rt, r.w / 2 - 0.9, 0.42); gap[e] = t + 6;
       });
-      if (r.w < 10) continue; let done = 0; const lane = r.w >= 13 && !r.lvl ? r.w / 2 - 2.15 : 0;
+      if (r.w < 10 || (r.live && r.quiet)) continue; let done = 0; const lane = r.w >= 13 && !r.lvl ? r.w / 2 - 2.15 : 0;
       for (let k = 0; k < seg.length; k++) { const [x, y, l] = seg[k]; for (let d = 1.5 - (done % 7.5); d < l; d += 7.5) { if (d < 0) continue; const q = done + d; if (q < gap[0] + 1.6 || q > L - gap[1] - 1.6) continue; paint([line[k][0] + x * d, line[k][1] + y * d], [x, y], 3, 0.15); }
         if (lane) { const a = Math.max(0, gap[0] - done), b = Math.min(l, L - gap[1] - done); if (b - a > 1) for (const s of [-1, 1]) paint([line[k][0] + x * (a + b) / 2 - y * lane * s, line[k][1] + y * (a + b) / 2 + x * lane * s], [x, y], b - a, 0.11, 0.75); } done += l; }
     }
   }
+  // Taxiways: a yellow line down the middle and along the edges. Runways: white.
+  const seen = p => len(sub(p, F)) < 1500; for (const r of city.runways || []) { const big = r.w > 40; r.pts.forEach((b, i) => { if (!i) return; const a = r.pts[i - 1]; if (!seen(a) && !seen(b)) return; const L = len(sub(b, a)); if (L < 0.5) return; const f = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], n = [-f[1], f[0]];
+    if (!big) { paint(m, f, L + 0.4, 0.36, 1, 1); for (const s of [-1, 1]) for (const o of [0, 0.5]) paint([m[0] + n[0] * s * (r.w / 2 - 1 - o), m[1] + n[1] * s * (r.w / 2 - 1 - o)], f, L, 0.16, 0.6, 1); }
+    else { for (let d = 18; d < L; d += 60) paint([a[0] + f[0] * d, a[1] + f[1] * d], f, 32, 0.9); for (const s of [-1, 1]) paint([m[0] + n[0] * s * (r.w / 2 - 1), m[1] + n[1] * s * (r.w / 2 - 1)], f, L, 0.9); } });
+    if (big && len(sub(r.pts[0], r.pts[r.pts.length - 1])) > 700) for (const [a, b] of [[r.pts[0], r.pts[1]], [r.pts[r.pts.length - 1], r.pts[r.pts.length - 2]]]) { const L = len(sub(b, a)) || 1, f = [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; for (let i = -6; i < 6; i++) paint([a[0] + f[0] * 22 - f[1] * (i + 0.5) * 3.2, a[1] + f[1] * 22 + f[0] * (i + 0.5) * 3.2], f, 30, 1.7); } }
   const MIR = `uniform sampler2D tMirror; uniform mat4 uMirror; vec3 shine(vec3 w,float spread){ vec4 m=uMirror*vec4(w.x,0.,w.z,1.); vec2 uv=m.xy/m.w; vec3 s=vec3(0.); for(int i=0;i<5;i++) s+=min(texture2D(tMirror,uv+vec2(0.,(float(i)-1.5)*spread)).rgb,vec3(2.)); return s*.2; }`;
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(S.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(S.n, 3)); g.setAttribute('aU', new THREE.Float32BufferAttribute(S.u, 2));
   const walk = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: U, vertexShader: 'attribute vec2 aU; varying vec2 vU; varying vec3 vWorld,vN; void main(){ vU=aU; vWorld=position; vN=normal; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }',
@@ -56,6 +61,6 @@ export function paving(city, net, U) {
   const lines = new THREE.Mesh(h, new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6, vertexShader: 'attribute float aT; varying float vT; varying vec3 vWorld; void main(){ vT=aT; vWorld=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }',
     fragmentShader: `precision highp float; varying float vT; varying vec3 vWorld; uniform float uWet,uSnow; ${FOG} ${MIR} float h1(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); } float ns(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y); }
       void main(){ vec3 v=normalize(cameraPosition-vWorld); float d=length(cameraPosition-vWorld), wear=mix(.93,smoothstep(.12,.5,ns(vWorld.xz*5.)*.6+ns(vWorld.xz*21.)*.4),exp(-d/40.)*.8), fr=pow(max(1.-max(v.y,0.),0.),4.);
-        vec3 c=vec3(.62,.62,.59)*(uGlow*.42+vec3(1.,.8,.6)*.16)*mix(1.,.8,uWet)+shine(vWorld,.02)*uWet*.4*mix(fr,1.,.3); gl_FragColor=vec4(applyFog(c,vWorld),wear*vT*.92*(1.-uSnow*.75)); }` }));
+        float hue=step(1.9,vT); vec3 c=mix(vec3(.62,.62,.59),vec3(.72,.5,.05),hue)*(uGlow*.42+vec3(1.,.8,.6)*.16)*mix(1.,.8,uWet)+shine(vWorld,.02)*uWet*.4*mix(fr,1.,.3); gl_FragColor=vec4(applyFog(c,vWorld),wear*(vT-2.*hue)*.92*(1.-uSnow*.75)); }` }));
   for (const m of [walk, lines]) m.frustumCulled = false; lines.renderOrder = 1; return [walk, lines];
 }

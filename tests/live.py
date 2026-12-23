@@ -2,12 +2,12 @@
 # and weather. usage: live.py <folder of z14 tiles named x-y.pbf> lat lon
 import asyncio, os, re, sys
 from playwright.async_api import async_playwright
-D,LAT,LON=sys.argv[1],float(sys.argv[2]),float(sys.argv[3]); H={'access-control-allow-origin':'*'}
+D,LAT,LON=sys.argv[1],float(sys.argv[2]),float(sys.argv[3]); T=sys.argv[4] if len(sys.argv)>4 else 'live'; H={'access-control-allow-origin':'*'}
 async def main():
     async with async_playwright() as p:
         b=await p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'])
         pg=await b.new_page(viewport={'width':390,'height':844}); errs=[]; pg.on('pageerror',lambda e:errs.append(str(e)))
-        async def om(r): await r.fulfill(json={'timezone':'Europe/Zurich','current':{'temperature_2m':41.2,'weather_code':61,'cloud_cover':90,'wind_speed_10m':8,'is_day':1}},headers=H)
+        async def om(r): await r.fulfill(json={'timezone':'Europe/Zurich','current':{'temperature_2m':41.2,'weather_code':0,'cloud_cover':90,'wind_speed_10m':8,'is_day':1}},headers=H)
         async def nm(r): await r.fulfill(json=[] if 'nowhere' in r.request.url else [{'lat':str(LAT),'lon':str(LON),'name':'Zürich','address':{'suburb':'Altstadt','city':'Zürich','country_code':'ch'}}],headers=H)
         async def tl(r):
             u=r.request.url
@@ -20,7 +20,7 @@ async def main():
         await pg.click('#quiet'); await pg.click('#where'); await pg.screenshot(path='/tmp/shots/places.jpg',type='jpeg',quality=85)
         await pg.fill('#q','nowhere'); await pg.click('#build'); await pg.wait_for_function("document.querySelector('#msg').textContent.includes('find that')"); print('bad search:',await pg.inner_text('#msg'))
         await pg.fill('#q','Zürich'); await pg.click('#build'); await pg.wait_for_function("!document.querySelector('#find').open",timeout=60000)
-        for mode in ('street','above'):
-            await pg.evaluate("m=>{const A=window.__afterglow; A.at=[20.5,5]; A.state().drift.mode=m; A.state().drift.first=true; for(let i=0;i<5;i++)A.tick(1)}",mode); await pg.wait_for_timeout(2600); await pg.evaluate("window.__afterglow.tick(.01)"); await pg.screenshot(path=f'/tmp/shots/live-{mode}.jpg',type='jpeg',quality=85)
+        for mode in ('street','above','skyline'):
+            await pg.evaluate("m=>{const A=window.__afterglow; A.at=[20.5,5]; const L=A.state().air; if(L.strip){ L.list=[]; L.nextR=0; } A.state().drift.mode=m; A.state().drift.first=true; for(let i=0;i<5;i++)A.tick(1)}",mode); await pg.wait_for_timeout(2600); await pg.evaluate("window.__afterglow.tick(.01)"); await pg.screenshot(path=f'/tmp/shots/{T}-{mode}.jpg',type='jpeg',quality=85)
         print((await pg.inner_text('#now')).replace('\n',' | '), await pg.evaluate("(()=>{const s=window.__afterglow.state(); return {shown:s.built.buildings.length, venues:s.built.venues.length, marks:s.built.marks.length}})()"),'errors',errs); await b.close()
 asyncio.run(main())

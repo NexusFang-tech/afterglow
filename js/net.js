@@ -29,11 +29,12 @@ export function junctions(roads) {
   for (const r of roads) for (const p of r.pts) if (count.get(key(p)) > 2) { let j = find(p); if (!j) { j = { p, arms: [] }; all.push(j); const k = Math.round(p[0] / 14) + ',' + Math.round(p[1] / 14); near.has(k) ? near.get(k).push(j) : near.set(k, [j]); } }
   for (const r of roads) r.pts.forEach((p, i) => {
     if (count.get(key(p)) < 3) return; const j = find(p); if (!j) return;
-    for (const s of [-1, 1]) { let q = null; for (let k = i + s; r.pts[k]; k += s) if (Math.hypot(r.pts[k][0] - j.p[0], r.pts[k][1] - j.p[1]) > 16) { q = r.pts[k]; break; } if (!q) continue; const dx = q[0] - j.p[0], dz = q[1] - j.p[1], l = Math.hypot(dx, dz), d = [dx / l, dz / l]; if (!j.arms.some(a => a.d[0] * d[0] + a.d[1] * d[1] > 0.9)) j.arms.push({ d, w: r.w, name: r.name }); }
+    for (const s of [-1, 1]) { let q = null, e = null; for (let k = i + s; r.pts[k]; k += s) { const l = Math.hypot(r.pts[k][0] - j.p[0], r.pts[k][1] - j.p[1]); if (l > 16) { q = r.pts[k]; break; } if (l > 5) e = r.pts[k]; } q ||= e; if (!q) continue; const dx = q[0] - j.p[0], dz = q[1] - j.p[1], l = Math.hypot(dx, dz), d = [dx / l, dz / l]; if (!j.arms.some(a => a.d[0] * d[0] + a.d[1] * d[1] > 0.9)) j.arms.push({ d, w: r.w, name: r.name, live: r.live }); }
   });
   return all.filter(j => j.arms.length > 2).map((j, i) => {
-    const main = j.arms.slice().sort((a, b) => b.w - a.w)[0]; let cross = 0; for (const a of j.arms) { a.g = Math.abs(a.d[0] * main.d[0] + a.d[1] * main.d[1]) > 0.72 ? 0 : 1; if (a.g) cross = Math.max(cross, a.w); }
-    j.main = main.w; j.cross = cross; j.kind = main.w >= 13 && cross >= 11 && main.w < 21 ? 'light' : main.w < 13 && main.w >= 9 ? 'stop' : main.w >= 13 && cross ? 'side' : ''; j.off = (Math.abs(j.p[0] * 0.031 + j.p[1] * 0.047 + i * 0.13) * 7) % 24; return j;
+    // The main street is the widest one that carries straight on.
+    const on = a => (j.arms.some(b => b !== a && a.d[0] * b.d[0] + a.d[1] * b.d[1] < -0.85) ? 1 : 0), main = j.arms.slice().sort((a, b) => b.w - a.w || on(b) - on(a))[0]; let cross = 0; for (const a of j.arms) { a.g = Math.abs(a.d[0] * main.d[0] + a.d[1] * main.d[1]) > 0.72 ? 0 : 1; if (a.g) cross = Math.max(cross, a.w); }
+    j.main = main.w; j.cross = cross; j.kind = main.w >= 13 && cross >= 11 && main.w < 21 ? 'light' : main.w < 13 && main.w >= 9 ? (main.live && j.arms.length === 3 ? 'side' : 'stop') : main.w >= 13 && cross ? 'side' : ''; j.off = (Math.abs(j.p[0] * 0.031 + j.p[1] * 0.047 + i * 0.13) * 7) % 24; return j;
   });
 }
 

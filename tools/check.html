@@ -5,13 +5,21 @@
 // Flat drawing of what the live map has for a place: ?at=lat,lon&reach=metres
 import { cityAt } from '../js/map.js';
 import { node, junctions } from '../js/net.js';
-const q = new URLSearchParams(location.search), [lat, lon] = (q.get('at') || '35.8381,-78.6420').split(',').map(Number), R = +(q.get('reach') || 850), o = document.getElementById('o'), x = document.getElementById('c').getContext('2d'), k = 450 / R, P = p => [450 + p[0] * k, 450 + p[1] * k];
+import * as THREE from '../vendor/three.module.min.js';
+import { buildCity } from '../js/city.js';
+import { Drift } from '../js/drift.js';
+import { HUES } from '../js/kit.js';
+const q = new URLSearchParams(location.search), [lat, lon] = (q.get('at') || '35.8381,-78.6420').split(',').map(Number), R = +(q.get('reach') || 0), wide = R || 1500, o = document.getElementById('o'), x = document.getElementById('c').getContext('2d'), k = 450 / wide, P = p => [450 + p[0] * k, 450 + p[1] * k];
 const poly = (p, f, s) => { x.beginPath(); p.forEach((v, i) => (i ? x.lineTo(...P(v)) : x.moveTo(...P(v)))); if (f) { x.closePath(); x.fillStyle = f; x.fill(); } if (s) { x.strokeStyle = s; x.stroke(); } };
 try {
-  const c = await cityAt({ lat, lon, name: 'check' }, R); x.fillStyle = '#181818'; x.fillRect(0, 0, 900, 900);
-  c.parks.forEach(p => poly(p, '#16351d')); (c.water || []).forEach(p => poly(p, '#0b3350')); (c.aprons || []).forEach(p => poly(p, '#333')); (c.runways || []).forEach(r => { x.lineWidth = r.w * k; poly(r.pts, 0, '#446'); });
+  const c = await cityAt({ lat, lon, name: 'check' }, R || undefined); x.fillStyle = '#181818'; x.fillRect(0, 0, 900, 900);
+  (c.woods || []).forEach(p => poly(p, '#0d4a22')); c.parks.forEach(p => poly(p, '#16351d')); (c.water || []).forEach(p => poly(p, '#0b3350')); (c.aprons || []).forEach(p => poly(p, '#333')); (c.runways || []).forEach(r => { x.lineWidth = r.w * k; poly(r.pts, 0, '#446'); });
   c.roads.forEach(r => { x.lineWidth = Math.max(1, r.w * k); poly(r.pts, 0, r.lvl ? '#a64' : r.quiet ? '#666' : '#999'); }); x.lineWidth = 1; c.buildings.forEach(b => poly(b.p, b.made ? '#74c' : b.h > 25 ? '#f55' : b.house ? '#da5' : '#5ad')); c.venues.forEach(v => { x.fillStyle = '#0f0'; x.fillRect(...P(v.at), 3, 3); });
   const hs = c.buildings.map(b => b.h).sort((a, b) => b - a), j = junctions(node(c.roads)), kinds = {}; j.forEach(v => { kinds[v.kind] = (kinds[v.kind] || 0) + 1; });
-  o.textContent = JSON.stringify({ buildings: c.buildings.length, houses: c.buildings.filter(b => b.house).length, made: c.buildings.filter(b => b.made).length, tallest: hs.slice(0, 14).map(Math.round), roads: c.roads.length, kinds, parks: c.parks.length, water: (c.water || []).length, runways: (c.runways || []).length, aprons: (c.aprons || []).length, iata: c.iata, venues: c.venues.length, names: c.venues.slice(0, 40).map(v => v.name).join('; ') });
+  // Build the whole scene (nothing is drawn) and drive it for ten minutes.
+  const U = {}; for (const n of 'uTime uPx uLit uWet uRain uSnow uWind uCloud uFlash uFog uGlow uZenith uHorizon uCrowd'.split(' ')) U[n] = { value: 0 }; U.uHue = { value: HUES };
+  const t0 = performance.now(), b = buildCity(c, U, []), ms = Math.round(performance.now() - t0), d = new Drift({ ...c, roads: b.roads, runways: b.runways, buildings: b.buildings, focus: b.gate || c.focus }, new THREE.PerspectiveCamera()); let far = 0; const trail = []; for (let i = 0; i < 18000; i++) { d.update(1 / 30); if (i % 10 === 0) { trail.push([d.pos.x, d.pos.z]); far = Math.max(far, Math.hypot(d.pos.x - d.focus[0], d.pos.z - d.focus[1])); } }
+  x.lineWidth = 2.5; poly(trail, 0, '#f0f'); let tris = 0; b.root.traverse(m => { const g = m.geometry; if (g && !m.isPoints) tris += (g.index ? g.index.count : g.attributes.position.count) / 3 * (m.isInstancedMesh ? m.count : g.instanceCount && g.instanceCount !== Infinity ? g.instanceCount : 1); }); const planes = b.root.children.find(m => m.isInstancedMesh && m.geometry.attributes.aK && !m.geometry.attributes.iId); if (planes) for (let i = 0; i < planes.count; i++) { const M = new THREE.Matrix4(); planes.getMatrixAt(i, M); x.fillStyle = '#fff'; const v = P([M.elements[12], M.elements[14]]); x.fillRect(v[0] - 3, v[1] - 3, 6, 6); }
+  o.textContent = JSON.stringify({ kind: c.kind, reach: c.reach, builtIn: ms, triangles: Math.round(tris), parkedPlanes: planes ? planes.count : 0, drove: Math.round(far), venuesPlaced: b.venues.length, woods: c.woods.length, buildings: c.buildings.length, houses: c.buildings.filter(b => b.house).length, made: c.buildings.filter(b => b.made).length, tallest: hs.slice(0, 14).map(Math.round), roads: c.roads.length, kinds, parks: c.parks.length, water: (c.water || []).length, runways: (c.runways || []).length, aprons: (c.aprons || []).length, iata: c.iata, venues: c.venues.length, names: c.venues.slice(0, 40).map(v => v.name).join('; ') });
 } catch (e) { o.textContent = 'Failed: ' + e.message; }
 </script>
